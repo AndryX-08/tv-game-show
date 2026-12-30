@@ -1107,6 +1107,9 @@ select.tf:focus,
 }
 .gc-tag.solo{background:rgba(83,184,255,.13);border-color:rgba(83,184,255,.25)}
 .gc-tag.multi{background:rgba(245,197,24,.13);border-color:rgba(245,197,24,.28)}
+#beat-strike-launch{font:inherit;align-content:start}
+#beat-strike-launch>span:not(.gc-tags){display:block}
+.gc-tag.joycon{display:inline-flex;align-items:center;gap:.28rem;white-space:nowrap;color:#f5edff;background:#996bff24;border-color:#b794ff69}
 .chip,
 .friend-row,
 .profile-stat,

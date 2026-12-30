@@ -34,7 +34,7 @@ try{
   console.warn('Firebase Messaging non inizializzato nel service worker:',err);
 }
 
-const CACHE_NAME = 'tv-game-night-v40';
+const CACHE_NAME = 'tv-game-night-v41';
 const BEAT_SCOPE = new URL('./beat-strike/', self.registration.scope).href;
 const APP_SHELL = [
   './',
