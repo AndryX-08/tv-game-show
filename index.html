@@ -254,6 +254,7 @@
 })();
 </script>
 <script src="script.js" defer></script>
+<script src="beat-strike/host.js" defer></script>
 
 <!-- LOGIN PAGE -->
 <div id="authOverlay" class="auth-overlay hidden">
@@ -490,6 +491,22 @@
         <div class="gc-sub">Indovina la canzone</div>
         <div class="gc-tags"><span class="gc-tag multi">2+ giocatori</span></div>
       </div>
+      <button class="game-card" id="beat-strike-launch" type="button" aria-haspopup="dialog">
+        <span class="gc-emoji" aria-hidden="true">🥁</span>
+        <span class="gc-name">Beat Strike</span>
+        <span class="gc-sub">Colpisci a tempo di musica</span>
+        <span class="gc-tags">
+          <span class="gc-tag solo">1 giocatore</span>
+          <span class="gc-tag joycon">
+            <svg width="16" height="13" viewBox="0 0 34 28" aria-hidden="true">
+              <path fill="#28e7ff" d="M3 9a7 7 0 0 1 7-7h4v24h-4a7 7 0 0 1-7-7z"/>
+              <path fill="#ff457e" d="M31 9a7 7 0 0 0-7-7h-4v24h4a7 7 0 0 0 7-7z"/>
+              <circle cx="8.7" cy="9" r="3" fill="#100e2d"/><circle cx="25.3" cy="18" r="3" fill="#100e2d"/>
+            </svg>
+            Joy-Con
+          </span>
+        </span>
+      </button>
       <div class="game-card" onclick="startGame('guesswho')">
         <div class="gc-emoji">🕵️</div>
         <div class="gc-name">Indovina Chi</div>
