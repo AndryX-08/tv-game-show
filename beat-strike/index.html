@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090724">
+  <title>Beat Strike · TV Game Night</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="tv" viewBox="0 0 32 30"><rect x="2" y="6" width="28" height="20" rx="5"/><path d="M10 1l6 5 6-5M9 29h2m10 0h2"/><path d="M13 11l8 5-8 5z" fill="currentColor" stroke-width="1"/></symbol>
+  <symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="muted" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+  <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 5 2.2c-1.6 1-2 1.4-2 2.8m0 3v.1"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M4 12h16M11 5l-7 7 7 7"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 3.8 20 12 6 20.2z" fill="currentColor"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="5"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3L7 8m5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="tune" viewBox="0 0 24 24"><path d="M3 6h3m5 0h10M3 18h10m5 0h3"/><circle cx="8.5" cy="6" r="2.5"/><circle cx="15.5" cy="18" r="2.5"/></symbol>
+  <symbol id="pads" viewBox="0 0 34 28">
+    <g stroke="none"><path fill="#28e7ff" d="M3 9a7 7 0 0 1 7-7h4v24h-4a7 7 0 0 1-7-7z"/>
+    <path fill="#ff457e" d="M31 9a7 7 0 0 0-7-7h-4v24h4a7 7 0 0 0 7-7z"/>
+    <g fill="#0b0c2e"><circle cx="8.7" cy="9" r="2.9"/><circle cx="8.7" cy="17" r="1.5"/><circle cx="25.3" cy="10" r="1.5"/><circle cx="25.3" cy="18" r="2.9"/></g></g>
+  </symbol>
+  <symbol id="replay" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.6 8.6 0 1 1 1.2 7"/></symbol>
+  <symbol id="level" viewBox="0 0 18 14"><path d="M3 12V9M9 12V6M15 12V2" stroke-width="3"/></symbol>
+</svg>
+<canvas id="scene" aria-hidden="true"></canvas>
+<header>
+  <button class="brand plain" id="exit" title="TV Game Night" disabled>
+    <svg class="icon" id="exitIcon"><use href="#tv"/></svg>TV GAME NIGHT
+  </button>
+  <div class="tools">
+    <button class="tool wide" data-open="instructions" id="how" aria-label="Come si gioca"><svg class="icon"><use href="#help"/></svg><span>Come si gioca</span></button>
+    <button class="tool" id="mute" aria-label="Disattiva audio" title="Audio"><svg class="icon"><use href="#volume"/></svg></button>
+    <button class="tool" id="full" aria-label="Schermo intero" title="Schermo intero"><svg class="icon"><use href="#expand"/></svg></button>
+    <button class="tool" id="pauseGame" hidden aria-label="Pausa"><svg class="icon"><use href="#pause"/></svg></button>
+  </div>
+</header>
+<main id="menu">
+  <h1 aria-label="Beat Strike">
+    <svg viewBox="0 0 780 165" class="logo" aria-hidden="true">
+      <defs>
+        <linearGradient id="ice" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="#fff"/><stop offset=".56" stop-color="#e1edff"/><stop offset="1" stop-color="#83e9ff"/></linearGradient>
+        <linearGradient id="gold" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#ffff9d"/><stop offset=".55" stop-color="#ffe756"/><stop offset=".56" stop-color="#ffd52b"/><stop offset="1" stop-color="#ff9e22"/></linearGradient>
+        <g id="letters" fill-rule="evenodd" stroke-linejoin="round">
+          <path id="beat" d="M53 22h52l11 12v30l-11 10 11 9v32l-12 12H53zm23 20v22h16V42zm0 42v23h16V84z M123 22h56v21h-33v20h28v21h-28v22h33v21h-56z M181 127l18-105h38l17 105h-24l-3-21h-20l-3 21zm29-42h14l-7-45z M248 22h62v23h-19v82h-24V45h-19z"/>
+          <path id="strike" d="M368 22h40l11 11v20h-23V42h-16v20h28l11 11v43l-11 11h-40l-11-11V96h23v11h16V84h-28l-11-11V33z M425 22h61v23h-19v82h-23V45h-19z M492 22h51l11 12v42l-12 11 15 40h-25l-13-37h-4v37h-23zm23 21v26h16V43z M561 22h24v105h-24z M594 22h23v41l19-41h25l-24 50 25 55h-27l-18-43v43h-23z M667 22h57v21h-34v20h28v21h-28v22h34v21h-57z"/>
+          <path id="bolt" d="M338 4h35l-35 57h22l-58 91 15-65h-21z"/>
+        </g>
+      </defs>
+      <g transform="translate(22,0) skewX(-12)">
+        <path fill="#36e6ff" d="M-1 48h39v6H15zM-22 66h60v10H4zM-2 88h40v7H11z"/>
+        <path fill="#ff4078" d="M738 48h43l-13 6h-30zM738 66h62l-24 10h-38zM738 88h43l-15 7h-28z"/>
+        <use href="#letters" transform="translate(0 11)" fill="#10092c" stroke="#10092c" stroke-width="10"/>
+        <use href="#beat" transform="translate(0 8)" fill="#136dd5" stroke="#10092c" stroke-width="5"/>
+        <use href="#strike" transform="translate(0 8)" fill="#f54242" stroke="#10092c" stroke-width="5"/>
+        <use href="#letters" fill="#130b2e" stroke="#130b2e" stroke-width="9"/>
+        <use href="#beat" fill="url(#ice)" fill-rule="evenodd"/>
+        <use href="#strike" fill="url(#gold)" fill-rule="evenodd"/>
+        <use href="#bolt" fill="#ff316f" stroke="#150f36" stroke-width="7" stroke-linejoin="round"/>
+        <path d="M339 7h27l-35 57h22l-31 50 10-28h-28z" fill="#ff6990"/>
+      </g>
+    </svg>
+  </h1>
+  <section class="deck">
+    <div class="song">
+      <button id="preview" title="Ascolta anteprima" aria-label="Ascolta anteprima" class="cover">
+        <svg class="icon"><use href="#play"/></svg>
+      </button>
+      <div class="track"><strong id="songName">Neon Rush</strong><small id="songInfo">120 BPM · 0:49</small></div>
+      <button class="soft" data-open="music"><svg class="icon"><use href="#upload"/></svg>Cambia brano</button>
+    </div>
+    <div class="levels" role="group" aria-label="Difficoltà">
+      <button data-level="0"><i></i>Facile</button>
+      <button data-level="1" aria-pressed="true"><i></i>Normale</button>
+      <button data-level="2"><i></i>Esperto</button>
+    </div>
+    <button class="primary" id="start"><svg class="icon"><use href="#play"/></svg><span>Gioca</span><kbd>Invio</kbd></button>
+    <div class="connections">
+      <button class="plain" data-open="devices"><svg class="icon"><use href="#pads"/></svg><span id="connectText">Collega Joy-Con</span><span id="connected">0/2</span></button>
+      <button class="plain" data-open="settings"><svg class="icon"><use href="#tune"/></svg>Calibra</button>
+    </div>
+  </section>
+  <div class="hint"><span><kbd>F</kbd> Sinistra</span><i></i><span>Destra <kbd>J</kbd></span></div>
+  <div class="touchHint">Tocca la metà sinistra o destra dello schermo</div>
+</main>
+<section id="playfield" hidden aria-label="Partita">
+  <div id="stats">
+    <div class="metric" id="points"><small>Punti</small><strong id="score">0</strong><b id="factor">×1</b></div>
+    <div class="metric" id="streak"><small>Combo</small><strong id="combo">0</strong><b id="accuracy">—</b></div>
+  </div>
+  <div id="count"></div>
+  <div class="progress"><div id="elapsed"></div></div>
+  <div id="time"></div>
+  <div id="touch"><button aria-label="Colpo sinistro"></button><button aria-label="Colpo destro"></button></div>
+</section>
+<dialog id="instructions">
+  <div class="paper">
+    <h2>Come si gioca</h2>
+    <p>Quando un quadrato arriva al centro del bersaglio, dai un colpo secco in aria con la mano dello stesso colore.</p>
+    <div class="helpHands"><div class="cyan">Sinistra <kbd>F</kbd></div><div class="pink"><kbd>J</kbd> Destra</div></div>
+    <p>Due quadrati sulla stessa riga? Muovi entrambe le mani insieme. Puoi anche premere <b>ZL / ZR</b> o toccare la metà corrispondente dello schermo.</p>
+    <p>Centra le note per fare combo. Ogni 8 colpi di fila il moltiplicatore sale, fino a ×4. Una nota persa o un colpo fuori tempo interrompe la serie.</p>
+    <p>Per la pausa usa <b>Spazio</b>, <b>+</b> o <b>−</b>. Con <b>V</b> spegni le vibrazioni.</p>
+    <p class="note">Indossa i laccetti e lascia spazio intorno a te. Tieni i Joy-Con separati.</p>
+    <button class="primary" data-close>Ho capito</button>
+  </div>
+</dialog>
+<dialog id="devices">
+  <div class="paper">
+    <h2>Joy-Con</h2>
+    <p id="pairInfo">Abbina i Joy-Con al Mac via Bluetooth. Autorizzali qui uno alla volta e tienili fermi finché compare “Pronto”.</p>
+    <div id="hands"></div>
+    <div class="line"><label for="sense">Sensibilità del colpo</label><output id="senseValue"></output></div>
+    <input id="sense" type="range" min="0" max="100" step="1" value="50">
+    <div class="line"><label for="vibrate">Vibrazione al colpo <small>Impulso di 45 ms</small></label><input id="vibrate" type="checkbox" role="switch"></div>
+    <div class="line"><button class="soft" id="recenter">Ricalibra sensori</button><button class="soft stop" id="kill">Ferma vibrazione</button></div>
+    <p class="note">Prova qualche colpo in aria. Usa i laccetti e tieni i controller separati.</p>
+    <button class="primary" data-close>Fatto</button>
+  </div>
+</dialog>
+<dialog id="settings">
+  <div class="paper">
+    <h2>Audio e ritmo</h2>
+    <div class="line"><label for="gain">Volume</label><output id="gainValue"></output></div>
+    <input id="gain" type="range" min="0" max="100" value="80">
+    <div class="line"><label for="offset">Ritardo dei colpi</label><output id="offsetValue"></output></div>
+    <input id="offset" type="range" min="-200" max="350" step="5" value="0">
+    <p>Se i colpi arrivano tardi aumenta il valore. Puoi anche misurarlo con la prova qui sotto.</p>
+    <button class="soft full" id="calibrate">Avvia prova a tempo</button>
+    <button id="tap" hidden>Colpisci a tempo</button>
+    <p id="calInfo" aria-live="polite">A volume udibile, segui la cassa con i Joy-Con o premi F e J. La prova usa il brano incluso.</p>
+    <button class="primary" data-close>Fatto</button>
+  </div>
+</dialog>
+<dialog id="music">
+  <div class="paper">
+    <h2>Seleziona brano</h2>
+    <button class="soft full" id="original">Neon Rush · 120 BPM</button>
+    <button class="soft full" id="choose"><svg class="icon"><use href="#upload"/></svg>Apri file audio</button>
+    <input id="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" hidden>
+    <p>Il brano resta sul dispositivo. Scegli una traccia con ritmo costante, da 10 secondi a 10 minuti.</p>
+    <div id="gridEdit" hidden>
+      <strong id="fileName"></strong>
+      <p id="estimate"></p>
+      <div class="fields">
+        <label>BPM<input id="bpm" type="number" step=".1" min="50" max="230"></label>
+        <label>Primo battito (ms)<input id="phase" type="number" min="0" max="9000" step="1"></label>
+      </div>
+      <button id="useTrack" class="primary">Usa brano</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="paused">
+  <div class="paper">
+    <h2>In pausa</h2>
+    <p id="pauseHint"></p>
+    <button class="primary" id="resume"><svg class="icon"><use href="#play"/></svg>Riprendi</button>
+    <div class="line"><button class="soft" data-open="devices">Joy-Con</button><button class="soft" id="restart">Ricomincia</button><button class="soft" data-menu>Menu</button></div>
+  </div>
+</dialog>
+<dialog id="end">
+  <div class="paper">
+    <small id="resultTrack"></small>
+    <h2 id="resultTitle">Risultato</h2>
+    <strong id="total"></strong>
+    <small id="best"></small>
+    <div id="details"></div>
+    <button class="primary" id="again"><svg class="icon"><use href="#replay"/></svg>Rigioca</button>
+    <button class="plain full" data-menu>Torna al menu</button>
+  </div>
+</dialog>
+<template id="handTemplate">
+  <article>
+    <h3></h3><span class="status"></span>
+    <div class="data">
+      <small>Accelerazione <output class="acc">—</output></small><meter class="accBar" min="0" max="3" value="0"></meter>
+      <small>Giroscopio <output class="gyro">—</output></small><meter class="gyroBar" min="0" max="600" value="0"></meter>
+      <small class="hits">0 colpi</small>
+    </div>
+    <button class="soft pair">Collega</button>
+    <button class="soft test" hidden>Prova vibrazione</button>
+  </article>
+</template>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="game.js"></script>
+</body>
+</html>
