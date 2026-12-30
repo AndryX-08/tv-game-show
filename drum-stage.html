@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#08081a">
+  <title>Drum Stage · TV Game Night</title>
+  <link rel="icon" href="Icone/favicon.svg">
+  <link rel="stylesheet" href="cookie-consent.css">
+  <link rel="stylesheet" href="drum-stage.css">
+</head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 15v4q0 2 2 2h14q2 0 2-2v-4"/></symbol>
+  <symbol id="controllers" viewBox="0 0 34 28" stroke="none">
+    <path fill="#28e7ff" d="M3 9a7 7 0 0 1 7-7h4v24h-4a7 7 0 0 1-7-7z"/>
+    <path fill="#ff457e" d="M31 9a7 7 0 0 0-7-7h-4v24h4a7 7 0 0 0 7-7z"/>
+    <circle cx="8.7" cy="9" r="3" fill="#100e2d"/><circle cx="25.3" cy="18" r="3" fill="#100e2d"/>
+  </symbol>
+  <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 5 2q-2 1-2 3m0 3h.01"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M5 3 20 12 5 21Z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="5" d="M7 4v16M17 4v16"/></symbol>
+  <symbol id="notes" viewBox="0 0 24 24"><path d="M8 17V5l12-2v12M8 9l12-2"/><ellipse cx="5" cy="18" rx="3" ry="2.6"/><ellipse cx="17" cy="16" rx="3" ry="2.6"/></symbol>
+</svg>
+<header>
+  <button class="home" id="home"><svg><use href="#back"/></svg>TV Game Night</button>
+  <div class="tools">
+    <button class="soft" id="connect"><svg><use href="#controllers"/></svg><span id="pairCount">Joy-Con 0/2</span></button>
+    <button class="soft icon" id="guide" title="Come si gioca" aria-label="Come si gioca"><svg><use href="#help"/></svg></button>
+    <button class="soft icon" id="pauseBtn" hidden aria-label="Pausa"><svg><use href="#pause"/></svg></button>
+  </div>
+</header>
+<main>
+  <div id="intro">
+    <h1>Drum <em>Stage</em></h1>
+    <p id="subtitle">Prova gli strumenti. In partita colpisci quando la nota tocca l’anello.</p>
+  </div>
+  <section id="hud" hidden aria-label="Punteggio">
+    <div>Punti<b id="score">0</b></div>
+    <div>Combo<b id="combo">0</b></div>
+    <div>Precisione<b id="accuracy">—</b></div>
+  </section>
+  <section id="stage" aria-label="Batteria">
+    <canvas id="board" aria-hidden="true"></canvas>
+    <div id="count"></div>
+    <div class="pads">
+      <button class="pad" aria-label="Rullante, sinistra, tasto F"><span><kbd>F</kbd> Rullante</span><small>↙ Sinistra</small></button>
+      <button class="pad" aria-label="Cassa, davanti in basso, tasto G"><span><kbd>G</kbd> Cassa</span><small>↓ Davanti</small></button>
+      <button class="pad" aria-label="Piatto, destra, tasto J"><span><kbd>J</kbd> Piatto</span><small>↘ Destra</small></button>
+    </div>
+  </section>
+  <section id="deck">
+    <div class="track">
+      <svg><use href="#notes"/></svg>
+      <div><small id="meta">Brano · 120 BPM</small><strong id="trackName">Neon Rush</strong></div>
+      <button class="soft icon" id="uploadBtn" aria-label="Carica brano" title="Carica brano"><svg><use href="#upload"/></svg></button>
+      <input id="file" type="file" accept="audio/*" hidden>
+    </div>
+    <div class="levels" role="group" aria-label="Difficoltà">
+      <button aria-pressed="false">Facile</button><button aria-pressed="true">Normale</button><button aria-pressed="false">Esperto</button>
+    </div>
+    <button id="start" class="primary"><svg><use href="#play"/></svg><span id="action">Gioca</span></button>
+  </section>
+  <section id="timeline" hidden>
+    <b id="playing"></b><progress id="progress" max="1" value="0"></progress><span id="time"></span>
+  </section>
+</main>
+<dialog id="settings" aria-labelledby="devicesTitle">
+  <button class="close" aria-label="Chiudi">×</button>
+  <h2 id="devicesTitle">Gestisci Joy-Con</h2>
+  <p id="support">Abbina i Joy-Con via Bluetooth e autorizzali uno alla volta in Chrome. Indossa i laccetti e tieni le mani distanti.</p>
+  <p>Per ogni mano, premi <b>Impara i colpi</b>. Parti col polso alzato al centro. Quando leggi <b>Ora</b>, colpisci in aria nella direzione indicata, poi torna al centro e fermati.</p>
+  <div id="devices"></div>
+  <p id="warning" role="status"></p>
+  <label>Sensibilità <input type="range" min="0" max="90" value="60" id="sensitivity"><output id="sensValue">60%</output></label>
+  <label>Ritardo <input type="range" min="-150" max="350" step="5" value="0" id="offset"><output id="offsetValue">0 ms</output></label>
+  <p>Se colpisci a tempo ma risulti in ritardo, aumenta i millisecondi. Le calibrazioni restano solo fino alla disconnessione.</p>
+  <button class="primary closePanel">Fatto</button>
+</dialog>
+<dialog id="instructions" aria-labelledby="howTitle">
+  <button class="close" aria-label="Chiudi">×</button>
+  <h2 id="howTitle">Come si gioca</h2>
+  <p>Collega i Joy-Con e insegna a ciascuno tre colpi. Parti dal centro e muovi il polso in diagonale a sinistra, in avanti e in basso, oppure in diagonale a destra. Mantieni la stessa impugnatura.</p>
+  <p>Il gioco riconosce la traiettoria del gesto. Spostare la mano di lato e poi fare tre discese identiche non basta.</p>
+  <p>Prima di premere Gioca puoi suonare liberamente con i Joy-Con, toccando gli strumenti o usando <b>F · G · J</b>.</p>
+  <p>Colpisci quando la nota raggiunge l’anello. Un colpo perfetto vale 100 punti, uno buono 65. Ogni 8 colpi di fila aumenta il moltiplicatore, fino a ×4. Pausa con spazio o + / −.</p>
+  <p>Puoi caricare un brano dal dispositivo. L’analisi avviene nel browser e stima gli strumenti dagli accenti della traccia.</p>
+  <button class="primary closePanel">Ho capito</button>
+</dialog>
+<dialog id="breakPanel" aria-labelledby="pausedTitle">
+  <h2 id="pausedTitle">Pausa</h2><p id="reason"></p>
+  <button class="primary" id="resume">Riprendi</button><button class="soft" id="adjust">Gestisci Joy-Con</button><button class="soft menu">Torna al menu</button>
+</dialog>
+<dialog id="result" aria-labelledby="finishTitle">
+  <h2 id="finishTitle">Fine brano</h2><strong id="total"></strong><p id="stats"></p><p id="saved" role="status"></p>
+  <button class="soft" id="retry" hidden>Riprova il salvataggio</button><button class="primary" id="again">Rigioca</button><button class="soft menu">Torna al menu</button>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="drum-game.js"></script>
+</body>
+</html>
