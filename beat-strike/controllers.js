@@ -6,10 +6,9 @@ import { ShortRumble } from './rumble.js';
 export class Motion {
   constructor() { this.reset(); }
   reset() {
-    this.samples = 0;
+    this.samples = this.noise = this.quiet = this.down = 0;
     this.base = [0,0,0];
     this.armed = false;
-    this.quiet = 0;
     this.g = this.spin = 0;
     this.last = -Infinity;
     this.direction = '';
@@ -18,36 +17,67 @@ export class Motion {
   sample(a, omega, ms, threshold) {
     this.spin = Math.hypot(...omega);
     const norm = Math.hypot(...a);
+    if (!Number.isFinite(norm + this.spin)) { this.reset(); return false; }
     if (!this.ready) {
-      if (norm < .72 || norm > 1.3 || this.spin > 28) {
-        this.samples = 0;
+      // Only learn gravity and sensor noise from half a second at rest.
+      if (norm < .80 || norm > 1.20 || this.spin > 28 ||
+          (this.samples && Math.hypot(...a.map((v,k)=>v-this.base[k])) > .13)) {
+        this.reset();
         return false;
       }
       this.samples++;
-      for (let k=0;k<3;k++) this.base[k] += (a[k]-this.base[k])/this.samples;
+      for (let k=0;k<3;k++) {
+        const d=a[k]-this.base[k];
+        this.base[k] += d/this.samples;
+        this.noise += d*(a[k]-this.base[k]);
+      }
       this.armed = this.ready;
       return false;
     }
-    const linear = a.map((v,k) => v-this.base[k]);
+    const linear = a.map((v,k)=>v-this.base[k]);
     this.g = Math.hypot(...linear);
-    // Adapt gravity slowly except during a strike. A rapid wrist turn counts
-    // only in the presence of linear acceleration. Reject pure rotation.
-    const impact = Math.abs(norm - 1);
-    const energy = Math.max(impact, Math.min(this.g, impact + this.spin/450));
-    if (impact < .35) {
-      const k = this.spin < 65 ? .065 : .013;
-      for (let i=0;i<3;i++) this.base[i] += k*linear[i];
+    const gravity = Math.hypot(...this.base);
+    if (gravity < .55) { this.reset(); return false; }
+    // Resting specific force points up in sensor coordinates, even if the
+    // Joy-Con is inverted. A strike unloads that axis, then brakes at the bottom.
+    const vertical = linear.reduce((sum,v,i)=>sum + v*this.base[i],0)/gravity;
+    const floor = Math.max(.19, 5*Math.sqrt(this.noise/this.samples), .32*threshold);
+    const resting = Math.abs(norm-gravity)<.15 && this.spin<75;
+    if (resting && !this.down) {
+      for (let i=0;i<3;i++) this.base[i]+=.075*linear[i];
     }
-    if (energy < .37*threshold && this.spin < 85) {
-      if (++this.quiet >= 8 && ms-this.last >= 165) this.armed = true;
-    } else this.quiet = 0;
-    if (!this.armed || energy < threshold || this.g < .50*threshold) return false;
-    const dot = linear.reduce((sum,v,i) => sum + v*this.base[i],0);
-    this.direction = Math.abs(dot) < this.g*.42 ? 'Laterale' : dot < 0 ? 'Giù' : 'Su';
-    this.lock(ms);
-    return true;
+    if (!this.armed) {
+      this.quiet = resting && this.g < .21 ? this.quiet+1 : 0;
+      if (this.quiet>=8 && ms-this.last>=175) this.armed=true;
+      return false;
+    }
+    if (this.down && (ms-this.begin>230 || ms-this.prev>40)) {
+      this.lock(ms);
+      return false;
+    }
+    this.prev=ms;
+    if (vertical < -floor && -vertical > .65*this.g && (norm<gravity-.10 || vertical< -1.35)) {
+      if (!this.down) this.begin=ms;
+      this.down++;
+    } else if (this.down<3) {
+      this.down=0;
+      // Do not mistake deceleration of an upward lift for a downstroke.
+      if (vertical > .48 || this.spin>320 || this.g>1.3) this.lock(ms);
+    } else if (vertical > Math.max(.28,.50*threshold) && vertical > .53*this.g) {
+      if (ms-this.begin<15) return false;
+      this.direction = 'Giù';
+      this.lock(ms);
+      return true;
+    }
+    return false;
   }
-  lock(ms) { this.armed = false; this.last = ms; this.quiet = 0; }
+  lock(ms) { this.armed=false; this.last=ms; this.quiet=this.down=0; }
+}
+
+// Descriptor presence alone does not establish access to a working IR stream.
+export function hasIRReport(device) {
+  const hasReport = c => c.inputReports?.some(r=>r.reportId===0x31) || c.children?.some(hasReport);
+  return !!device?.collections?.some(hasReport);
 }
 
 const products = [0x2006, 0x2007];
@@ -93,7 +123,7 @@ export class Controllers {
           this.error('Vibrazione disattivata. Il controller non risponde.');
         }
       });
-      h = {side,device,pad,rumble,motion:new Motion(), hits:0, seen:0, press:false, paused:false};
+      h = {side,device,pad,rumble,motion:new Motion(), hits:0, seen:0, paused:false, irReport:side===1 && hasIRReport(device)};
       this.hands[side] = h;
       if (!device.opened) await device.open();
       if (this.hands[side] !== h) { await device.close(); return; }
@@ -137,15 +167,12 @@ export class Controllers {
     if (this.hands[h.side] !== h) return;
     const now = performance.now();
     h.seen = now;
-    if (document.hidden || !document.hasFocus()) return;
+    if (document.hidden || !document.hasFocus()) { h.motion.lock(now); return; }
     const b = p.buttonStatus;
     const pause = b.plus || b.minus;
-    const press = !!(b.zl || b.zr || b.l || b.r);
-    let struck = press && !h.press;
+    let struck = false;
     if (pause && !h.paused) this.pause();
     h.paused = pause;
-    h.press = press;
-    if (struck) { h.motion.lock(now); h.motion.direction = 'Tasto'; }
     const ready = h.motion.ready;
     for (let k=0;k<3;k++) {
       const a = p.accelerometers[k];

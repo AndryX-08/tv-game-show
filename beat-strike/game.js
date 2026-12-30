@@ -35,7 +35,7 @@ function notify(msg) {
 let audio, output, source, startTime, pausePosition, resumeAt, session=0;
 let state = 'menu', round, level = 1, muted=false;
 let builtIn, selected, draft, loadId=0, calibration;
-const original = { name:'Neon Rush', bpm:120, phase:0, duration:49, id:'neon' };
+const original = { name:'Neon Rush', bpm:120, duration:49, id:'neon' };
 selected = original;
 
 function context() {
@@ -85,6 +85,11 @@ function play(buffer, from=0, delay=0, length=buffer.duration) {
 function audibleTime() {
   // Estimate the sample at the speakers. Manual calibration accounts for
   // Bluetooth input latency and downstream TV audio processing.
+  const stamp=audio.getOutputTimestamp?.();
+  if (stamp?.contextTime>0 && audio.state==='running') {
+    const age=(performance.now()-stamp.performanceTime)/1000;
+    if (age>=0 && age<.1) return Math.min(audio.currentTime,stamp.contextTime+age);
+  }
   const latency = (audio.outputLatency || 0) + (audio.baseLatency || 0);
   return audio.currentTime - clamp(latency,0,.4);
 }
@@ -137,14 +142,16 @@ function showGrid(song) {
   $('gridEdit').hidden=!song;
   if (!song) return;
   text($('fileName'),song.name);
-  text($('estimate'),song.uncertain ? 'Stima incerta. Controlla il tempo prima di giocare.' : 'Puoi correggere il tempo e il primo battito.');
-  $('bpm').value=song.bpm;
-  $('phase').value=Math.round(song.phase*1000);
+  const {peaks,beats,range,bpm,uncertain}=song.analysis;
+  const variable=range[1]-range[0]>6;
+  const tempo=bpm ? (variable ? range.join('–') : String(bpm).replace('.',','))+' BPM' : 'Tempo incerto';
+  text($('estimate'),tempo+' · '+beats.length+' battiti · '+peaks.filter(p=>p.kick).length+' possibili colpi di cassa');
+  text($('analysisInfo'),uncertain?'Ritmo poco definito. La precisione può variare.':'Gli accenti dei bassi hanno la precedenza. Puoi regolare il ritardo in Calibra.');
 }
 function pick(song) {
   selected=song;
   text($('songName'),song.name);
-  text($('songInfo'), String(song.bpm).replace('.',',')+' BPM · '+timeText(song.duration));
+  text($('songInfo'), (song.bpm ? '≈ '+String(song.bpm).replace('.',',')+' BPM' : 'Tempo variabile')+' · '+timeText(song.duration));
   dismiss($('music'));
 }
 $('original').onclick=()=>pick(original);
@@ -162,8 +169,12 @@ $('file').onchange=async e=>{
     const buffer=await audio.decodeAudioData(await file.arrayBuffer());
     if (id!==loadId) return;
     if (buffer.duration<10 || buffer.duration>600.1) throw Error('Scegli un brano da 10 secondi a 10 minuti.');
-    const {bpm,phase,uncertain}=estimateGrid(buffer);
-    showGrid({name:file.name.replace(/\.[^.]+$/,''),duration:buffer.duration,buffer,bpm,phase,uncertain});
+    const analysis=estimateGrid(buffer);
+    if (!chart(buffer.duration,analysis,2).length) {
+      notify('Nessun accento abbastanza chiaro. Prova con un altro brano.');
+      return;
+    }
+    showGrid({name:file.name.replace(/\.[^.]+$/,''),duration:buffer.duration,buffer,bpm:analysis.bpm,analysis});
   } catch (err) {
     if (id===loadId) notify(err.message?.startsWith('Scegli') ? err.message : 'Non riesco a leggere il file. Prova con un MP3 o WAV.');
   } finally {
@@ -174,15 +185,7 @@ function chooseReady() {
   $('choose').disabled=false;
   text($('choose'),'Apri file audio');
 }
-$('useTrack').onclick=()=>{
-  const bpm=Number($('bpm').value), phase=Number($('phase').value)/1000;
-  if (!draft || !$('phase').value || !Number.isFinite(bpm) || !Number.isFinite(phase) ||
-      bpm<50 || bpm>230 || phase<0 || phase>9 || phase>draft.duration-2) {
-    notify('Imposta 50–230 BPM e un primo battito tra 0 e 9000 ms, almeno 2 secondi prima della fine.');
-    return;
-  }
-  pick({...draft,bpm:Math.round(bpm*10)/10,phase});
-};
+$('useTrack').onclick=()=>{ if (draft) pick(draft); };
 for(const btn of $$('[data-level]')) {
   btn.onclick=()=>{
     level=Number(btn.dataset.level);
@@ -221,6 +224,11 @@ function syncHands() {
   text($('connected'),count+'/2');
   $('connected').classList.toggle('ready',count>0);
   text($('connectText'),count?'Gestisci Joy-Con':'Collega Joy-Con');
+  const right=pads.hands[1];
+  $('irStatus').hidden=!right;
+  if (right) text($('irStatus'),right.irReport
+    ? 'Il browser elenca il canale IR del destro. Lettura del battito non verificata e disattivata.'
+    : 'Il browser non espone il canale IR del destro. Misurazione non disponibile.');
   $('vibrate').checked=pads.vibrate;
   $('recenter').disabled=!count || pads.pending;
   $('kill').disabled=!count && !pads.vibrate;
@@ -295,7 +303,8 @@ $('calibrate').onclick=()=>{
   if (calibration) {endCalibration();return;}
   if (muted || !$('gain').valueAsNumber) {notify('Alza il volume per iniziare la prova.');return;}
   prepare(original,buffer=>{
-    calibration={taps:[],last:-1};
+    original.analysis ??= estimateGrid(buffer);
+    calibration={taps:[],last:-1,beats:original.analysis.beats.filter(t=>t>.75 && t<12.5)};
     text($('calibrate'),'Interrompi prova');
     text($('calInfo'),'Segui la cassa per 12 colpi. Aspetta il primo lampo.');
     $('tap').hidden=false;
@@ -308,16 +317,18 @@ function calibrationHit() {
   const t=position();
   if (t<.79 || t-calibration.last<.31) return;
   calibration.last=t;
-  calibration.taps.push(t);
+  const offset=Number($('offset').value)/1000;
+  const beat=calibration.beats.reduce((best,b)=>Math.abs(t-offset-b)<Math.abs(t-offset-best)?b:best,Infinity);
+  if (!Number.isFinite(beat) || Math.abs(t-offset-beat)>.24 || beat===calibration.prev)return;
+  calibration.prev=beat;
+  calibration.taps.push(t-beat);
   text($('tap'),calibration.taps.length+' / 12');
   if (calibration.taps.length>=12) finishCalibration();
 }
 function finishCalibration() {
   if (!calibration) return;
   if (calibration.taps.length<6) return endCalibration('Servono almeno 6 colpi. Puoi riprovare.');
-  // Resolve the half-beat ambiguity around the current manual offset.
-  const base=Number($('offset').value)/1000;
-  const delta=calibration.taps.map(t=>t-Math.round((t-base)*2)/2);
+  const delta=calibration.taps;
   const m=median(delta);
   if (median(delta.map(d=>Math.abs(d-m)))>.086) return endCalibration('Colpi irregolari. Ripeti la prova tenendo il ritmo della cassa.');
   $('offset').value=clamp(Math.round(m*200)*5,-200,350);
@@ -406,9 +417,15 @@ function start() {
   text($('start').querySelector('span'),'Carico…');
   const song=selected;
   prepare(song,buffer=>{
-    const notes=chart(buffer.duration,song.bpm,song.phase,level);
-    if (!notes.length) {menu();notify('Nessuna nota. Riduci il primo battito.');return;}
+    song.analysis ??= estimateGrid(buffer);
+    const notes=chart(buffer.duration,song.analysis,level);
+    if (!notes.length) {menu();notify('Pochi accenti rilevati. Prova Esperto o cambia brano.');return;}
     round=new Round(notes,level);
+    round.beats=song.analysis.beats;
+    if (embedded) {
+      round.id=crypto.randomUUID();
+      send('start',{id:round.id});
+    }
     stage.flashes=[null,null];
     stage.sparks.length=0;
     song.duration=buffer.duration;
@@ -492,7 +509,12 @@ function finish() {
     const box=document.createElement('div'), stat=document.createElement('strong'), title=document.createElement('small');
     text(stat,value);text(title,label);box.append(stat,title);$('details').append(box);
   }
-  send('result',{score,accuracy:round.accuracy,combo:round.maxCombo,level});
+  $('credit').hidden=!embedded;
+  $('retryCredit').hidden=true;
+  if (embedded) {
+    text($('credit'),score?'Salvataggio in classifica…':'Nessun punto da aggiungere.');
+    send('result',{id:round.id,score,accuracy:round.accuracy,combo:round.maxCombo,level});
+  }
   openPanel('end');
 }
 function hud(t) {
@@ -523,6 +545,23 @@ if (embedded) {
   };
 }
 if (embedded) {
+  $('retryCredit').onclick=()=>{
+    if(state!=='done')return;
+    $('retryCredit').hidden=true;
+    text($('credit'),'Salvataggio in classifica…');
+    send('retry',{id:round.id});
+  };
+  window.addEventListener('message',e=>{
+    if(e.origin!==location.origin || e.source!==window.parent || e.data?.type!=='beat-strike:credit' ||
+       state!=='done' || e.data.id!==round?.id)return;
+    const messages={
+      saved:'+'+fmt(round.score)+' punti nella classifica di TV Game Night',
+      failed:'Salvataggio non confermato. Controlla la connessione e riprova.',
+      guest:'Risultato locale. Per la classifica usa lo stesso account dall’inizio alla fine.'
+    };
+    text($('credit'),messages[e.data.status]||messages.failed);
+    $('retryCredit').hidden=e.data.status!=='failed';
+  });
   send('ready');
   window.addEventListener('message',e=>{
     if (e.source!==window.parent || e.origin!==location.origin || e.data?.type!=='beat-strike:escape') return;
@@ -561,12 +600,15 @@ function tick(ms) {
     const waiting=resumeAt && audibleTime()<resumeAt;
     const t=waiting ? pausePosition : position();
     if (!waiting) round.expire(adjusted(t),missed);
-    stage.draw(ms,round,t,selected.duration,60/selected.bpm,selected.phase);
+    stage.draw(ms,round,t,selected.duration);
     hud(t);
     if (t>=selected.duration) finish();
   } else if (ms-lastPaint>33 || ms<lastPaint) {
-    if (calibration) $('tap').classList.toggle('lit',position()>.8 && (position()+.035)%.5<.11);
-    stage.draw(ms,state==='paused'?round:null,pausePosition,selected.duration,60/selected.bpm,selected.phase);
+    if (calibration) {
+      const t=position();
+      $('tap').classList.toggle('lit',calibration.beats.some(b=>t>=b && t-b<.11));
+    }
+    stage.draw(ms,state==='paused'?round:null,pausePosition,selected.duration);
     lastPaint=ms;
   }
 }

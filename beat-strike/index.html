@@ -103,15 +103,15 @@
   <div class="paper">
     <div class="guideBrand"><svg class="icon" aria-hidden="true"><use href="#pads"/></svg>Beat Strike</div>
     <h2 id="howTitle" tabindex="-1" autofocus>Come si gioca</h2>
-    <p>Quando il quadrato entra nel bersaglio, dai un colpo secco in aria con la mano indicata. Se arrivano due quadrati insieme, muovi entrambe le mani.</p>
+    <p>Quando il quadrato entra nel bersaglio, dai un colpo verso il basso, fermandoti in aria con la mano indicata. Se arrivano due quadrati insieme, muovi entrambe le mani.</p>
     <div class="helpHands">
       <div class="cyan">
         <div class="demoLane" aria-hidden="true"><i></i></div>
-        <b>Sinistra</b><span>ZL o <kbd>F</kbd></span>
+        <b>Sinistra</b><span>↓ o <kbd>F</kbd></span>
       </div>
       <div class="pink">
         <div class="demoLane" aria-hidden="true"><i></i></div>
-        <b>Destra</b><span>ZR o <kbd>J</kbd></span>
+        <b>Destra</b><span>↓ o <kbd>J</kbd></span>
       </div>
     </div>
     <p id="guidePair">Abbina i Joy-Con via Bluetooth. In Chrome autorizzali uno alla volta e tienili fermi finché compare <b>Pronto</b>.</p>
@@ -133,11 +133,12 @@
     <h2>Joy-Con</h2>
     <p id="pairInfo">Abbina i Joy-Con al Mac via Bluetooth. Autorizzali qui uno alla volta e tienili fermi finché compare “Pronto”.</p>
     <div id="hands"></div>
+    <small id="irStatus" class="note" hidden></small>
     <div class="line"><label for="sense">Sensibilità del colpo</label><output id="senseValue"></output></div>
     <input id="sense" type="range" min="0" max="100" step="1" value="50">
     <div class="line"><label for="vibrate">Vibrazione al colpo <small>Impulso di 45 ms</small></label><input id="vibrate" type="checkbox" role="switch"></div>
     <div class="line"><button class="soft" id="recenter">Ricalibra sensori</button><button class="soft stop" id="kill">Ferma vibrazione</button></div>
-    <p class="note">Prova qualche colpo in aria. Usa i laccetti e tieni i controller separati.</p>
+    <p class="note">Prova un colpo verso il basso e fermati un istante prima di risalire. Usa i laccetti e tieni i controller separati.</p>
     <button class="primary" data-close>Fatto</button>
   </div>
 </dialog>
@@ -161,14 +162,11 @@
     <button class="soft full" id="original">Neon Rush · 120 BPM</button>
     <button class="soft full" id="choose"><svg class="icon"><use href="#upload"/></svg>Apri file audio</button>
     <input id="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac" hidden>
-    <p>Il brano resta sul dispositivo. Scegli una traccia con ritmo costante, da 10 secondi a 10 minuti.</p>
+    <p>Il brano resta sul dispositivo. Da 10 secondi a 10 minuti. I bersagli seguono gli accenti del brano, anche quando il tempo cambia.</p>
     <div id="gridEdit" hidden>
       <strong id="fileName"></strong>
       <p id="estimate"></p>
-      <div class="fields">
-        <label>BPM<input id="bpm" type="number" step=".1" min="50" max="230"></label>
-        <label>Primo battito (ms)<input id="phase" type="number" min="0" max="9000" step="1"></label>
-      </div>
+      <p class="note" id="analysisInfo"></p>
       <button id="useTrack" class="primary">Usa brano</button>
     </div>
   </div>
@@ -187,6 +185,8 @@
     <h2 id="resultTitle">Risultato</h2>
     <strong id="total"></strong>
     <small id="best"></small>
+    <p id="credit" role="status" hidden></p>
+    <button class="soft full" id="retryCredit" hidden>Riprova il salvataggio</button>
     <div id="details"></div>
     <button class="primary" id="again"><svg class="icon"><use href="#replay"/></svg>Rigioca</button>
     <button class="plain full" data-menu>Torna al menu</button>

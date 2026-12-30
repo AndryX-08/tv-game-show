@@ -206,12 +206,19 @@ export class Stage {
       }
     }
   }
-  draw(ms,round,time,duration,beat,phase) {
+  draw(ms,round,time,duration) {
     this.background(ms);
     if (!round) return;
     const {w,h,ctx:c,width:lane,floor}=this;
     const center=side=>w*.5+(side-.5)*lane;
-    const pulse=reduced.matches?0:Math.pow(1-(((time-phase)%beat+beat)%beat)/beat,3);
+    const beats=round.beats;
+    let left=0,right=beats.length;
+    while(left<right){
+      const mid=(left+right)>>1;
+      if(beats[mid]<=time)left=mid+1; else right=mid;
+    }
+    const age=left ? time-beats[left-1] : Infinity;
+    const pulse=reduced.matches?0:Math.pow(Math.max(0,1-age/.4),3);
     const size=Math.min(lane*.59,h*.115);
     c.fillStyle='#04042050';c.fillRect(0,0,w,h);
     c.fillStyle=gradient(c,0,h,[[0,'#030423ec'],[.74,'#0b0925ee'],[1,'#080622e8']]);
@@ -224,8 +231,8 @@ export class Stage {
       glow(c,x,floor,lane*.87,color+(pulse>.4?'3b':'22'));
     }
     c.fillStyle='#ffffff38';c.fillRect(w/2-1,0,2,h);
-    for(let j=Math.floor((time-phase)/beat)-1;j<(time+3-phase)/beat;j++){
-      const y=floor*(1-distance(j*beat+phase,time,duration,round.level));
+    for(let j=left;j<beats.length && beats[j]<time+3;j++){
+      const y=floor*(1-distance(beats[j],time,duration,round.level));
       c.fillStyle=j%4?'#b0a7ff25':'#c3abff4a';
       c.fillRect(w*.5-lane,y,lane*2,j%4?1:2);
     }
