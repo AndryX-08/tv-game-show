@@ -226,7 +226,13 @@ function syncHands() {
   $('kill').disabled=!count && !pads.vibrate;
   const supported=pads.hid && window.isSecureContext;
   $('vibrate').disabled=!supported;
-  if (!supported) text($('pairInfo'),'Per i Joy-Con apri la pagina in Chrome su computer tramite HTTPS o localhost. Qui puoi giocare con F e J o con il tocco.');
+  $('guideConnect').hidden=!supported;
+  text($('guideConnect').querySelector('span'),$('connectText').textContent);
+  if (!supported) {
+    const help='Per i Joy-Con apri la pagina in Chrome su computer tramite HTTPS o localhost. Qui puoi giocare con F e J o con il tocco.';
+    text($('pairInfo'),help);
+    text($('guidePair'),help);
+  }
   hands.forEach((el,side)=>{
     const h=pads.hands[side];
     text(el.querySelector('.status'),!h?'Non collegato':h.motion.ready?'Pronto':h.seen?'Tienilo fermo…':'Attendo dati…');
@@ -336,6 +342,7 @@ function openPanel(id) {
 }
 function dismiss(dialog) {
   if (!dialog?.open) return;
+  if (dialog.id==='instructions') $('moreHelp').open=false;
   if (dialog.id==='settings') endCalibration();
   if (dialog.id==='music') { ++loadId; draft=null; chooseReady(); }
   if (dialog.id==='devices') pads.silence();
@@ -366,6 +373,10 @@ for(const dialog of dialogs) {
 $$('[data-open]').forEach(b=>b.onclick=()=>openPanel(b.dataset.open));
 $$('[data-close]').forEach(b=>b.onclick=closeTop);
 $$('[data-menu]').forEach(b=>b.onclick=menu);
+$('guideConnect').onclick=()=>{
+  dismiss($('instructions'));
+  openPanel('devices');
+};
 
 function layoutGame(active) {
   $('menu').hidden=active;
@@ -528,6 +539,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)loseFocus()
 window.addEventListener('pagehide',()=>{loseFocus();void pads.close();});
 document.addEventListener('keydown',e=>{
   if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.target.matches('input[type="number"]')) return;
+  if (e.code==='Enter' && e.target===$('howTitle')) {e.preventDefault();closeTop();return;}
   if (e.code==='KeyV') {disableRumble();return;}
   if (e.code==='KeyF' || e.code==='KeyJ') {e.preventDefault();strike(Number(e.code==='KeyJ'));return;}
   if (e.code==='Escape' && state==='playing') {e.preventDefault();pause();return;}
@@ -558,4 +570,7 @@ function tick(ms) {
     lastPaint=ms;
   }
 }
+// Show the guide once per game entry, including standalone launches.
+// Replaying or returning to the song menu keeps the current session.
+openPanel('instructions');
 requestAnimationFrame(tick);

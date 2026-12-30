@@ -99,16 +99,33 @@
   <div id="time"></div>
   <div id="touch"><button aria-label="Colpo sinistro"></button><button aria-label="Colpo destro"></button></div>
 </section>
-<dialog id="instructions">
+<dialog id="instructions" aria-labelledby="howTitle">
   <div class="paper">
-    <h2>Come si gioca</h2>
-    <p>Quando un quadrato arriva al centro del bersaglio, dai un colpo secco in aria con la mano dello stesso colore.</p>
-    <div class="helpHands"><div class="cyan">Sinistra <kbd>F</kbd></div><div class="pink"><kbd>J</kbd> Destra</div></div>
-    <p>Due quadrati sulla stessa riga? Muovi entrambe le mani insieme. Puoi anche premere <b>ZL / ZR</b> o toccare la metà corrispondente dello schermo.</p>
-    <p>Centra le note per fare combo. Ogni 8 colpi di fila il moltiplicatore sale, fino a ×4. Una nota persa o un colpo fuori tempo interrompe la serie.</p>
-    <p>Per la pausa usa <b>Spazio</b>, <b>+</b> o <b>−</b>. Con <b>V</b> spegni le vibrazioni.</p>
-    <p class="note">Indossa i laccetti e lascia spazio intorno a te. Tieni i Joy-Con separati.</p>
-    <button class="primary" data-close>Ho capito</button>
+    <div class="guideBrand"><svg class="icon" aria-hidden="true"><use href="#pads"/></svg>Beat Strike</div>
+    <h2 id="howTitle" tabindex="-1" autofocus>Come si gioca</h2>
+    <p>Quando il quadrato entra nel bersaglio, dai un colpo secco in aria con la mano indicata. Se arrivano due quadrati insieme, muovi entrambe le mani.</p>
+    <div class="helpHands">
+      <div class="cyan">
+        <div class="demoLane" aria-hidden="true"><i></i></div>
+        <b>Sinistra</b><span>ZL o <kbd>F</kbd></span>
+      </div>
+      <div class="pink">
+        <div class="demoLane" aria-hidden="true"><i></i></div>
+        <b>Destra</b><span>ZR o <kbd>J</kbd></span>
+      </div>
+    </div>
+    <p id="guidePair">Abbina i Joy-Con via Bluetooth. In Chrome autorizzali uno alla volta e tienili fermi finché compare <b>Pronto</b>.</p>
+    <p class="note">Indossa i laccetti e tieni i Joy-Con separati.</p>
+    <details id="moreHelp">
+      <summary>Altri comandi e punteggio</summary>
+      <p>Puoi anche premere <b>F</b> e <b>J</b> o toccare la corsia. Se i colpi risultano in anticipo o in ritardo, scegli <b>Calibra</b> dal menu.</p>
+      <p>Ogni 8 colpi di fila il moltiplicatore sale, fino a ×4. Una nota persa o un colpo fuori tempo interrompe la combo.</p>
+      <p>Per la pausa usa <b>Spazio</b>, <b>+</b> o <b>−</b>. Con <b>V</b> spegni le vibrazioni.</p>
+    </details>
+    <div class="guideActions">
+      <button class="soft" id="guideConnect"><svg class="icon" aria-hidden="true"><use href="#pads"/></svg><span>Collega Joy-Con</span></button>
+      <button class="primary" data-close>Ho capito</button>
+    </div>
   </div>
 </dialog>
 <dialog id="devices">
