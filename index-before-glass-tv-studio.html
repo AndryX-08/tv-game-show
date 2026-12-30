@@ -27,7 +27,6 @@
 <meta name="apple-mobile-web-app-title" content="TV Game Night">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="google-site-verification" content="EDQehZrVf_RM7yRgTsABSED3sfPZ8tM5RFziHaBg9b4" />
-<meta name="google-adsense-account" content="ca-pub-5825437395557584">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -54,9 +53,9 @@
   }
 }
 </script>
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5825437395557584" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="cookie-consent.css">
+<script src="cookie-consent.js"></script>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Nunito:wght@400;600;700;800;900&display=swap');
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--gold:#F5C518;--bg:#08081A;--surf:#12122A;--surf2:#1C1C3A;--bord:rgba(245,197,24,0.22);--txt:#F0EEE4;--mut:#7A7A9A}
 html{width:100%;overflow-x:hidden}
@@ -768,7 +767,6 @@ kbd{background:rgba(255,255,255,.15);color:#fff;padding:.1rem .45rem;border-radi
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-messaging-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-analytics-compat.js"></script>
 <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
 </head><body>
 <div class="pwa-install-tip" id="pwaInstallTip" role="dialog" aria-live="polite" aria-label="Installa TV Game Night">
@@ -960,6 +958,7 @@ kbd{background:rgba(255,255,255,.15);color:#fff;padding:.1rem .45rem;border-radi
     <button class="auth-btn anon" onclick="loginAnonymously()">
       Continua senza account
     </button>
+    <button class="cookie-link" type="button" data-cookie-settings>Preferenze cookie</button>
   </div>
 </div>
 
@@ -1164,6 +1163,7 @@ kbd{background:rgba(255,255,255,.15);color:#fff;padding:.1rem .45rem;border-radi
     </div>
   </div>
   <div class="scores-panel" id="home-leaderboard"></div>
+  <button class="cookie-link" type="button" data-cookie-settings>Preferenze cookie</button>
 </div>
 
 <div class="screen recap-screen" id="s-recap">

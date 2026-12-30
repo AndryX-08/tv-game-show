@@ -15,17 +15,17 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="TV Game Night">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="cookie-consent.css">
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Nunito:wght@400;700;800;900&display=swap');
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--gold:#F5C518;--bg:#08081A;--surf:#12122A;--surf2:#1C1C3A;--bord:rgba(245,197,24,.24);--txt:#F0EEE4;--mut:#9A9AB7}
-body{background:var(--bg);color:var(--txt);font-family:'Nunito',sans-serif;line-height:1.65;min-height:100vh}
+body{background:var(--bg);color:var(--txt);font-family:'Space Grotesk',sans-serif;line-height:1.65;min-height:100vh}
 main{width:min(920px,100%);margin:0 auto;padding:2rem 1rem 3rem}
 .top{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1.5rem}
-.brand{font-family:'Bebas Neue',sans-serif;color:var(--gold);font-size:2rem;letter-spacing:3px;line-height:1}
+.brand{font-family:'Barlow Condensed',sans-serif;color:var(--gold);font-size:2rem;letter-spacing:3px;line-height:1}
 .back{color:var(--gold);text-decoration:none;font-weight:900;border:1.5px solid var(--bord);border-radius:10px;padding:.55rem .85rem;background:rgba(245,197,24,.08)}
 .doc{background:var(--surf);border:1px solid var(--bord);border-radius:16px;padding:1.4rem}
-h1,h2{font-family:'Bebas Neue',sans-serif;color:var(--gold);letter-spacing:2px;line-height:1.1}
+h1,h2{font-family:'Barlow Condensed',sans-serif;color:var(--gold);letter-spacing:2px;line-height:1.1}
 h1{font-size:2.7rem;margin-bottom:.4rem}
 h2{font-size:1.45rem;margin:1.6rem 0 .55rem}
 p,li{font-size:.98rem}
@@ -44,7 +44,7 @@ a{color:var(--gold)}
   </div>
   <article class="doc">
     <h1>Privacy Policy</h1>
-    <p class="meta">Ultimo aggiornamento: 11 maggio 2026</p>
+    <p class="meta">Ultimo aggiornamento: 30 dicembre 2026</p>
     <p>Questa informativa descrive come TV Game Night, disponibile all'indirizzo <a href="https://tvgamenight.dpdns.org/">https://tvgamenight.dpdns.org/</a>, tratta i dati degli utenti che usano il sito.</p>
     <p class="note">Documento generato per il progetto in base alle funzionalita presenti nel sito. Per usi pubblici, commerciali o con molti utenti e consigliabile farlo verificare da un professionista.</p>
 
@@ -57,6 +57,7 @@ a{color:var(--gold)}
       <li>dati account forniti tramite Firebase Authentication, inclusi identificativo utente, nome visualizzato, email se disponibile, foto profilo Google se presente e stato di accesso anonimo o Google;</li>
       <li>dati del profilo inseriti dall'utente: nome, cognome, nickname e punteggio totale;</li>
       <li>dati di gioco: giocatori aggiunti, punteggi, classifiche, inviti, partecipanti, stato delle partite online e risposte o avanzamento necessari al funzionamento dei giochi;</li>
+      <li>in Beat Strike il brano scelto e i movimenti dei controller sono elaborati nel browser. Avviando il gioco dalla home, il punteggio finale è associato al profilo con un identificativo di partita che evita il doppio accredito. Non vengono raccolti dati cardiaci.</li>
       <li>preferenze salvate nel browser, come voce e velocita della sintesi vocale;</li>
       <li>dati tecnici generati dai servizi usati per autenticazione, database e hosting, come log tecnici, indirizzo IP, informazioni sul dispositivo e dati necessari alla sicurezza.</li>
     </ul>
@@ -65,7 +66,7 @@ a{color:var(--gold)}
     <p>I dati sono usati per consentire accesso al sito, salvataggio dei profili, gestione di classifiche e punteggi, gioco online tra partecipanti, invio e ricezione di inviti, sincronizzazione dello stato delle partite, sicurezza tecnica e manutenzione del servizio.</p>
 
     <h2>4. Basi giuridiche</h2>
-    <p>Il trattamento avviene principalmente per eseguire il servizio richiesto dall'utente, per legittimo interesse al corretto funzionamento e alla sicurezza del sito, e, quando necessario, sulla base del consenso o delle scelte espresse dall'utente, ad esempio per accedere con Google o continuare in forma anonima.</p>
+    <p>Il trattamento avviene per eseguire il servizio richiesto dall'utente e per il corretto funzionamento e la sicurezza del sito, secondo la base giuridica applicabile. Le statistiche e i contenuti esterni facoltativi sono subordinati alle preferenze di consenso.</p>
 
     <h2>5. Servizi di terze parti</h2>
     <p>TV Game Night usa servizi Google Firebase, inclusi Firebase Authentication, Cloud Firestore e Realtime Database, per login, profili, classifiche, inviti e partite online. L'accesso con Google e gestito da Google. I dati possono essere trattati dai fornitori secondo le loro condizioni e informative privacy.</p>
@@ -73,8 +74,15 @@ a{color:var(--gold)}
     <h2>6. Conservazione</h2>
     <p>I dati del profilo, delle classifiche e delle funzionalita online restano conservati finche necessari al funzionamento del sito o finche l'utente richiede la rimozione, salvo obblighi tecnici o di sicurezza. Le preferenze locali restano nel browser dell'utente finche non vengono cancellate dal browser o dal sito.</p>
 
-    <h2>7. Cookie e archiviazione locale</h2>
-    <p>Il sito puo usare strumenti tecnici necessari al login e al funzionamento tramite Google/Firebase. Inoltre usa <code>localStorage</code> per salvare preferenze della sintesi vocale. Questi strumenti sono funzionali all'erogazione del servizio e non sono usati dal sito per pubblicita comportamentale.</p>
+    <h2 id="cookie">7. Cookie e archiviazione locale</h2>
+    <p>Il sito distingue le funzioni necessarie da quelle facoltative. Al primo accesso puoi rifiutare o scegliere le singole categorie. <a href="./?cookies=1">Modifica le preferenze cookie</a> in qualunque momento.</p>
+    <ul>
+      <li><b>Necessari.</b> Firebase Authentication e database per accesso, partite e classifiche; archiviazione locale per preferenze, consenso, record e calibrazione di Beat Strike; cache della PWA. Le notifiche inviti usano Firebase Cloud Messaging dopo l'autorizzazione del browser.</li>
+      <li><b>Statistiche (facoltative).</b> Google Firebase Analytics può misurare visite, interazioni e caratteristiche tecniche, attraverso identificatori e cookie come <code>_ga</code> e <code>_ga_*</code>. La raccolta viene attivata solo previo consenso. Vedi <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">uso dei dati da parte di Google</a> e <a href="https://firebase.google.com/support/privacy" target="_blank" rel="noopener">informativa Firebase</a>.</li>
+      <li><b>Contenuti esterni (facoltativi).</b> Se autorizzati, i giochi incorporati di <a href="https://www.ed0.it/" target="_blank" rel="noopener">ed0.it</a> e <a href="https://dialed.gg/" target="_blank" rel="noopener">dialed.gg</a> e le immagini di <a href="https://unsplash.com/privacy" target="_blank" rel="noopener">Unsplash</a> e <a href="https://www.themoviedb.org/privacy-policy" target="_blank" rel="noopener">TMDB</a> possono ricevere informazioni tecniche e utilizzare strumenti propri. Indovina il Film richiede i dati del catalogo TMDB tramite un proxy quando il giocatore avvia la partita.</li>
+    </ul>
+    <p>La scelta è memorizzata nel browser con la relativa data e versione per 185 giorni. Revocare il consenso blocca nuovi caricamenti e rimuove i cookie Analytics identificabili dal sito, nei limiti del browser. I dati già trasmessi e i cookie gestiti direttamente dagli altri domini possono richiedere la cancellazione tramite il fornitore o le impostazioni del browser.</p>
+    <p>Gli annunci Google AdSense sono disabilitati. Prima di riattivarli sarà necessario integrare una piattaforma di gestione del consenso certificata per gli annunci e aggiornare questa informativa.</p>
 
     <h2>8. Visibilita dei dati</h2>
     <p>Nickname, nome visualizzato, foto profilo se presente e punteggi possono essere mostrati ad altri utenti nelle classifiche, nella selezione dei giocatori registrati, negli inviti e nelle partite online. Evita di inserire dati personali che non vuoi rendere visibili agli altri partecipanti.</p>

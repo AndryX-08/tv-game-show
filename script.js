@@ -53,6 +53,7 @@ let ttsRate=parseFloat(localStorage.getItem('tvgn-tts-rate'))||.9;
 let onboardingStep=0,onboardingStarted=false;
 const FCM_VAPID_KEY='BBxXOj1JjJimGUo7f3f5VbnFGoGP20wEXR2n8xnsC3G9KM3Ho6T603WgdG6bPXVFJv-La7lmameZ-J7dGfs6TOI';
 
+const APP_ROUTE_BASE = new URL('./',document.currentScript.src).pathname;
 const APP_ROUTES={
   's-hero':'/',
   's-setup':'/configura',
@@ -66,10 +67,11 @@ const APP_ROUTES={
   's-fightlist':'/fight-list/gioca',
   's-recap':'/recap-serata'
 };
+for(const id of Object.keys(APP_ROUTES))APP_ROUTES[id]=APP_ROUTE_BASE+APP_ROUTES[id].slice(1);
 const SCREEN_BY_ROUTE=Object.entries(APP_ROUTES).reduce((acc,[screen,path])=>{
   acc[path]=screen;
   return acc;
-},{'/home':'s-hero','/index.html':'s-hero'});
+},{[APP_ROUTE_BASE+'home']:'s-hero',[APP_ROUTE_BASE+'index.html']:'s-hero'});
 let appRoutingReady=false;
 
 const APP_ASSET_BASE=(()=>{
@@ -1014,6 +1016,7 @@ function goTo(id,options={}){
   if(id!=='s-fightlist')clearFightListTimer();
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
+  window.TVGNConsent?.updateEmbeds();
   if(id==='s-win'){
     startWinFinale();
   } else {
@@ -1552,8 +1555,16 @@ function getTabooTimer(){return parseInt(document.getElementById('timer-taboo')?
 function initAppRouting(){
   if(appRoutingReady)return;
   appRoutingReady=true;
-  const initialScreen=SCREEN_BY_ROUTE[location.pathname]||'s-hero';
-  if(location.pathname==='/home')history.replaceState({screen:'s-hero'},'',APP_ROUTES['s-hero']);
+  const current=new URL(location.href);
+  const from404=current.searchParams.get('tvgnRoute');
+  const initialScreen=SCREEN_BY_ROUTE[APP_ROUTE_BASE+(from404||'').replace(/^\//,'')]&&from404
+    ? SCREEN_BY_ROUTE[APP_ROUTE_BASE+from404.replace(/^\//,'')]
+    : SCREEN_BY_ROUTE[location.pathname]||'s-hero';
+  if(from404||location.pathname===APP_ROUTE_BASE+'home'){
+    current.searchParams.delete('tvgnRoute');
+    const destination=APP_ROUTES[initialScreen]||APP_ROUTE_BASE;
+    history.replaceState({screen:initialScreen},'',destination+current.search+current.hash);
+  }
   goTo(initialScreen,{pushRoute:false});
   window.addEventListener('popstate',()=>{
     const screen=SCREEN_BY_ROUTE[location.pathname]||'s-hero';
@@ -2136,7 +2147,24 @@ function addCurrentUserAsPlayer(user=currentUser){
   renderRegisteredUserSelect();
 }
 
-function savePlayerScoreOnline(player,points,source='game'){
+function beatStrikeAccount(){
+  return currentUser?.uid || null;
+}
+
+async function creditBeatStrike(uid,id,score){
+  if(!uid || uid!==beatStrikeAccount() || !window.db)return 'guest';
+  const player=players.find(p=>p.uid===uid);
+  const identity=player||{uid,name:getProfileDisplayName(currentUserProfile||{},currentUser)};
+  const created=await savePlayerScoreOnline(identity,score,'beat-strike',id);
+  if(created===undefined)return 'guest';
+  if(created && uid===beatStrikeAccount() && player){
+    player.score+=score;
+    renderHomeLeaderboard();
+  }
+  return 'saved';
+}
+
+function savePlayerScoreOnline(player,points,source='game',roundId=null){
   if(!player?.uid||!currentUser||!window.db)return;
   if(player.uid!==currentUser.uid)return;
   const value=Number(points)||0;
@@ -2150,22 +2178,40 @@ function savePlayerScoreOnline(player,points,source='game'){
     updatedAt:now
   };
   const targetUid=player.uid;
-  const leaderboardWrite=db.collection('leaderboard').doc(targetUid).set({
-    ...userData,
-    totalScore:inc
-  },{merge:true});
-  const userWrite=db.collection('users').doc(targetUid).set({
-    ...userData,
-    totalScore:inc
-  },{merge:true});
-  const eventWrite=db.collection('scoreEvents').add({
+  const leader=db.collection('leaderboard').doc(targetUid);
+  const user=db.collection('users').doc(targetUid);
+  const events=db.collection('scoreEvents');
+  const event={
     uid:targetUid,
     playerName:player.name||'Anonimo',
     points:value,
     source,
     createdBy:currentUser.uid,
     createdAt:now
-  });
+  };
+  if(roundId){
+    // scoreEvents is create-only. A missing event cannot be read under the
+    // existing Firestore rules, so read the owner's profile instead. A replay
+    // after a subsequent game also fails atomically on the immutable receipt.
+    const receipt=events.doc('beat-strike-'+targetUid+'-'+roundId);
+    return db.runTransaction(async tx=>{
+      const profile=await tx.get(user);
+      if(profile.data()?.lastBeatStrikeRound===roundId)return false;
+      tx.set(leader,{totalScore:inc,updatedAt:now},{merge:true});
+      tx.set(user,{totalScore:inc,updatedAt:now,lastBeatStrikeRound:roundId},{merge:true});
+      tx.set(receipt,event);
+      return true;
+    }).catch(async err=>{
+      // A server-confirmed receipt resolves a lost acknowledgement or retry.
+      const doc=await receipt.get({source:'server'}).catch(()=>null);
+      const data=doc?.data();
+      if(data?.uid===targetUid && data.source===source && data.points===value)return false;
+      throw err;
+    });
+  }
+  const leaderboardWrite=leader.set({...userData,totalScore:inc},{merge:true});
+  const userWrite=user.set({...userData,totalScore:inc},{merge:true});
+  const eventWrite=events.add(event);
   leaderboardWrite.catch(err=>console.error('Errore salvataggio classifica Firestore:',err));
   userWrite.catch(err=>console.warn('Profilo non aggiornato, classifica gia tentata:',err));
   eventWrite.catch(err=>console.warn('Evento punteggio non salvato:',err));
@@ -3568,10 +3614,10 @@ function renderHigherLowerCategories(){
 }
 
 function getHigherLowerItemHtml(item,side){
-  const image=escapeHtml(item.image||'');
+  const image=window.TVGNConsent?.allows('external')?escapeHtml(item.image||''):'';
   return `
-    <div class="hol-img" style="background-image:url('${image}')"></div>
-    <div class="hol-fallback">${escapeHtml(item.emoji||'📦')}</div>
+    <div class="hol-img" style="${image?`background-image:url('${image}')`:'display:none'}"></div>
+    <div class="hol-fallback" style="${image?'':'display:flex'}">${escapeHtml(item.emoji||'📦')}</div>
     <div class="hol-body">
       <div class="hol-kicker">Oggetto ${side.toUpperCase()}</div>
       <div class="hol-name">${escapeHtml(item.name)}</div>
@@ -3581,7 +3627,7 @@ function getHigherLowerItemHtml(item,side){
 }
 
 function markHigherLowerFallback(card,item){
-  if(!card||!item?.image)return;
+  if(!card||!item?.image||!window.TVGNConsent?.allows('external'))return;
   const img=new Image();
   img.onload=()=>{};
   img.onerror=()=>{
@@ -3780,7 +3826,7 @@ async function beginMovieGuess(){
   try{
     movieGuessState.movies=await loadMovieGuessBank();
     if(!movieGuessState.movies.length)throw new Error('Nessun film disponibile');
-    movieGuessState.message='Poster oscurato: indovina il film.';
+    movieGuessState.message=window.TVGNConsent?.allows('external')?'Poster oscurato: indovina il film.':'Indovina il film dagli indizi. Puoi attivare i poster nelle preferenze cookie.';
   }catch(err){
     movieGuessState.message=`Errore API: ${err.message}. Controlla il proxy Cloudflare TMDB.`;
   }
@@ -3809,10 +3855,10 @@ function renderMovieGuess(){
   }
   if(answer)answer.value='';
   if(poster){
-    poster.style.backgroundImage=`url(https://image.tmdb.org/t/p/w500${movie.poster_path})`;
+    poster.style.backgroundImage=window.TVGNConsent?.allows('external')&&movie.poster_path?`url(https://image.tmdb.org/t/p/w500${movie.poster_path})`:'';
     poster.classList.toggle('revealed',!!movieGuessState.revealed);
   }
-  if(missing)missing.style.display=movie.poster_path?'none':'flex';
+  if(missing)missing.style.display=movie.poster_path&&window.TVGNConsent?.allows('external')?'none':'flex';
   if(clues){
     const year=(movie.release_date||'').slice(0,4)||'—';
     const items=[
@@ -4638,12 +4684,12 @@ function makeAffariStudioTexture(reveal=null){
     ctx.fillStyle=revealColor;
     ctx.shadowColor=revealColor;
     ctx.shadowBlur=26;
-    ctx.font='900 112px Bebas Neue, Arial';
+    ctx.font='900 112px Barlow Condensed, Arial';
     ctx.fillText(formatMoney(reveal.pkg.prize),canvas.width/2,plaqueY+142);
     ctx.shadowBlur=0;
   }else{
     ctx.fillStyle='#F5C518';
-    ctx.font='900 72px Bebas Neue, Arial';
+    ctx.font='900 72px Barlow Condensed, Arial';
     ctx.fillText('AFFARI TUOI',canvas.width/2,plaqueY+plaqueH/2+5);
   }
 
@@ -6120,7 +6166,7 @@ function showAUAFail(){
   playAuaErrorSound();
   document.getElementById('aua-content').innerHTML=`<div style="text-align:center;background:rgba(231,76,60,.12);border:1px solid rgba(231,76,60,.4);border-radius:18px;padding:1.5rem">
     <div style="font-size:2rem;margin-bottom:.5rem">💥</div>
-    <div style="font-family:'Bebas Neue',sans-serif;font-size:1.8rem;color:#E74C3C;letter-spacing:2px">HAI SBAGLIATO!</div>
+    <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;color:#E74C3C;letter-spacing:2px">HAI SBAGLIATO!</div>
     <div style="font-size:.85rem;color:var(--mut);margin:.4rem 0 0">Hai detto quella giusta... si ricomincia, ma il tempo continua!</div></div>`;
   auaState.qIdx=0;
   auaState.answered=0;
@@ -7241,12 +7287,25 @@ const firebaseConfig = {
     };
 
 const firebaseApp = firebase.apps?.length ? firebase.app() : firebase.initializeApp(firebaseConfig);
-let analytics = null;
-try{
-  analytics = typeof firebase.analytics === 'function' ? firebase.analytics(firebaseApp) : null;
-}catch(err){
-  console.warn('Analytics non inizializzato:',err);
-}
+window.TVGNConsent?.attachFirebase(firebaseApp);
+let consentExternal=window.TVGNConsent?.allows('external')===true;
+window.addEventListener('tvgn:consentchange',()=>{
+  const allow=window.TVGNConsent?.allows('external')===true;
+  if(allow===consentExternal)return;
+  consentExternal=allow;
+  for(const [id,item] of [['hol-card-a',higherLowerState.current],['hol-card-b',higherLowerState.challenger]]){
+    const card=document.getElementById(id);
+    if(!card||!item)continue;
+    const bg=card.querySelector('.hol-img'), fallback=card.querySelector('.hol-fallback');
+    if(bg){bg.style.backgroundImage=allow&&item.image?`url("${item.image}")`:'';bg.style.display=allow&&item.image?'':'none';}
+    if(fallback)fallback.style.display=allow&&item.image?'':'flex';
+    if(allow&&item.image)markHigherLowerFallback(card,item);
+  }
+  const poster=document.getElementById('movie-poster'), missing=document.getElementById('movie-poster-missing');
+  const movie=getCurrentMovieGuess();
+  if(poster&&movie)poster.style.backgroundImage=allow&&movie.poster_path?`url(https://image.tmdb.org/t/p/w500${movie.poster_path})`:'';
+  if(missing&&movie)missing.style.display=allow&&movie.poster_path?'none':'flex';
+});
 
 const auth = firebase.auth();
 const database = firebase.database();
