@@ -1,77 +1,183 @@
 import { JoyConLeft, JoyConRight } from './joy-con-webhid.js';
 import { ShortRumble } from './rumble.js';
 
-// Raw per-sample values in g and degrees/s. The library's "actual" fields
-// have already been multiplied by a time interval. Keep the three samples.
+// Inputs are the three individual 5 ms IMU samples, in g and degrees/s.
+// Use the sample cadence for integration, not the jittery Bluetooth arrival time.
+const dt = .005;
+const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const length = v => Math.hypot(...v);
+const clampTo = (x,lo,hi) => Math.min(hi,Math.max(lo,x));
+
 export class Motion {
   constructor() { this.reset(); }
   reset() {
-    this.samples = this.noise = this.quiet = this.down = 0;
+    this.samples = this.noise = this.g = this.spin = this.zeros = 0;
     this.base = [0,0,0];
-    this.armed = false;
-    this.g = this.spin = 0;
-    this.last = -Infinity;
-    this.direction = '';
+    this.bias = [0,0,0];
+    this.last = this.prev = this.lift = -Infinity;
+    this.profile = this.training = null;
+    this.message = this.direction = '';
+    this.clearStroke();
   }
-  get ready() { return this.samples >= 100; }
-  sample(a, omega, ms, threshold) {
-    this.spin = Math.hypot(...omega);
-    const norm = Math.hypot(...a);
-    if (!Number.isFinite(norm + this.spin)) { this.reset(); return false; }
-    if (!this.ready) {
-      // Only learn gravity and sensor noise from half a second at rest.
-      if (norm < .80 || norm > 1.20 || this.spin > 28 ||
-          (this.samples && Math.hypot(...a.map((v,k)=>v-this.base[k])) > .13)) {
-        this.reset();
+  clearStroke() {
+    this.down = this.brake = this.turn = this.peakRate = this.angle = 0;
+    this.start = this.turnStart = null;
+  }
+  get ready() { return this.samples>=100; }
+  lock(ms) { this.last=ms; this.clearStroke(); }
+  learn() {
+    if (!this.ready) return;
+    this.clearStroke();
+    this.message='';
+    this.training={quiet:0,waiting:0,count:0,still:0,down:0,up:0,swing:null,stroke:null};
+  }
+  get status() {
+    if (this.zeros>=50) return 'Nessun dato IMU · riconnetti';
+    if (!this.ready) return 'Fermo · '+this.samples+'%';
+    if (this.training) return this.training.quiet<60 ? 'Tienilo fermo…' : 'Ora colpisci ↓';
+    return this.message || (this.profile ? 'Pronto · gesto appreso' : 'Pronto');
+  }
+  train(vertical, gyro, ms) {
+    const t=this.training;
+    const still=this.g<.13 && this.spin<42;
+    if (++t.waiting>1400) {
+      this.training=null;
+      this.message='Tempo scaduto · riprova';
+      return;
+    }
+    if(t.quiet<60) {
+      t.quiet=still ? t.quiet+1 : 0;
+      return;
+    }
+    if(!t.count && this.g<.14 && this.spin<68)return;
+    t.count++;
+    t.down=Math.max(t.down,-vertical);
+    if(t.down>.12)t.up=Math.max(t.up,vertical);
+    // Split on reversal. Integrating a wind-up and equally large downstroke
+    // together would cancel the axis; the last substantial swing is the hit.
+    if(this.spin>45){
+      if(!t.swing || dot(gyro,t.swing.axis)<0)t.swing={axis:[0,0,0],rate:0};
+      const swing=t.swing;
+      swing.rate=Math.max(swing.rate,this.spin);
+      for(let i=0;i<3;i++)swing.axis[i]+=gyro[i]*dt;
+      if(length(swing.axis)>=8 && swing.rate>=80)t.stroke=swing;
+    }
+    t.still=still?t.still+1:0;
+    if(t.count<160 && t.still<42)return;
+    const wrist=t.stroke;
+    const angle=wrist?length(wrist.axis):0;
+    if(wrist || (t.down>.12 && t.up>.11)) {
+      this.profile={
+        axis:wrist?wrist.axis.map(v=>v/angle):null,
+        angle:clampTo(.32*angle,3,14),
+        rate:wrist?clampTo(.36*wrist.rate,48,210):0,
+        down:clampTo(.42*t.down,.10,.21),
+        up:clampTo(.36*t.up,.09,.22)
+      };
+      this.message='';
+    }else this.message='Gesto debole · riprova';
+    this.training=null;
+    this.lock(ms);
+  }
+  sample(a,omega,ms,threshold=1.05) {
+    const norm=length(a);
+    this.spin=length(omega);
+    if(!Number.isFinite(norm+this.spin)) {this.reset();return false;}
+    this.zeros=norm===0 && this.spin===0 ? this.zeros+1 : 0;
+    if(this.zeros===50){
+      this.reset();
+      this.zeros=50;
+      return false;
+    }
+    if(!this.ready) {
+      // Estimate both the gravity vector and the stationary gyroscope offsets.
+      if(norm<.70 || norm>1.30 || this.spin>40 ||
+         (this.samples && length(a.map((v,k)=>v-this.base[k]))>.16)){
+        this.samples=this.noise=0;
         return false;
       }
       this.samples++;
-      for (let k=0;k<3;k++) {
+      for(let k=0;k<3;k++){
         const d=a[k]-this.base[k];
-        this.base[k] += d/this.samples;
-        this.noise += d*(a[k]-this.base[k]);
+        this.base[k]+=d/this.samples;
+        this.noise+=d*(a[k]-this.base[k]);
+        this.bias[k]+=(omega[k]-this.bias[k])/this.samples;
       }
-      this.armed = this.ready;
+      if(this.ready){
+        this.gravity=length(this.base);
+        this.noise=Math.sqrt(this.noise/this.samples);
+      }
       return false;
     }
-    const linear = a.map((v,k)=>v-this.base[k]);
-    this.g = Math.hypot(...linear);
-    const gravity = Math.hypot(...this.base);
-    if (gravity < .55) { this.reset(); return false; }
-    // Resting specific force points up in sensor coordinates, even if the
-    // Joy-Con is inverted. A strike unloads that axis, then brakes at the bottom.
-    const vertical = linear.reduce((sum,v,i)=>sum + v*this.base[i],0)/gravity;
-    const floor = Math.max(.19, 5*Math.sqrt(this.noise/this.samples), .32*threshold);
-    const resting = Math.abs(norm-gravity)<.15 && this.spin<75;
-    if (resting && !this.down) {
-      for (let i=0;i<3;i++) this.base[i]+=.075*linear[i];
-    }
-    if (!this.armed) {
-      this.quiet = resting && this.g < .21 ? this.quiet+1 : 0;
-      if (this.quiet>=8 && ms-this.last>=175) this.armed=true;
-      return false;
-    }
-    if (this.down && (ms-this.begin>230 || ms-this.prev>40)) {
-      this.lock(ms);
-      return false;
-    }
+    if(ms-this.prev>110)this.clearStroke();
     this.prev=ms;
-    if (vertical < -floor && -vertical > .65*this.g && (norm<gravity-.10 || vertical< -1.35)) {
-      if (!this.down) this.begin=ms;
-      this.down++;
-    } else if (this.down<3) {
-      this.down=0;
-      // Do not mistake deceleration of an upward lift for a downstroke.
-      if (vertical > .48 || this.spin>320 || this.g>1.3) this.lock(ms);
-    } else if (vertical > Math.max(.28,.50*threshold) && vertical > .53*this.g) {
-      if (ms-this.begin<15) return false;
-      this.direction = 'Giù';
-      this.lock(ms);
-      return true;
+    const gyro=omega.map((v,i)=>v-this.bias[i]);
+    this.spin=length(gyro);
+    // Rotate gravity into the current sensor frame. Correct drift with the
+    // accelerometer only under near-gravity loads, never during a strike.
+    const [x,y,z]=this.base,[p,q,r]=gyro;
+    const rad=dt*Math.PI/180;
+    const predicted=[x+(y*r-z*q)*rad,y+(z*p-x*r)*rad,z+(x*q-y*p)*rad];
+    const correction=Math.abs(norm-this.gravity)<.12 && this.spin<100 ? .055 : 0;
+    const mixed=predicted.map((v,k)=>v+correction*(a[k]-v));
+    const scale=this.gravity/length(mixed);
+    this.base=mixed.map(v=>v*scale);
+    const linear=a.map((v,k)=>v-this.base[k]);
+    this.g=length(linear);
+    const vertical=dot(linear,this.base)/this.gravity;
+    if(this.training){ this.train(vertical,gyro,ms);return false; }
+    // A refractory period suppresses bounce. A new complete impulse can
+    // follow immediately afterwards without needing 40 ms of perfect rest.
+    if(ms-this.last<155)return false;
+    const gain=clampTo(threshold/1.05,.52,1.7);
+    const floor=Math.max(this.noise*3.5,(this.profile?.down??.20)*gain);
+    const stop=Math.max(this.noise*3,(this.profile?.up??.22)*gain);
+    let flick=false;
+    const speed=this.profile?.axis ? dot(gyro,this.profile.axis) : 0;
+    if(this.profile?.axis){
+      const minRate=this.profile.rate*gain;
+      // Do not credit braking on the way up. A direction reversal immediately
+      // clears this guard, even when the player never stops at the top.
+      if(speed<-minRate && -speed>this.spin*.60)this.lift=ms;
+      if(speed>minRate)this.lift=-Infinity;
+      if(speed>minRate && speed>this.spin*.66){
+        if(this.turnStart===null)this.turnStart=ms;
+        this.turn++;
+        this.angle+=speed*dt;
+        this.peakRate=Math.max(speed,this.peakRate);
+      }
+      if(this.turnStart!==null){
+        flick=this.turn>=3 && this.angle>=this.profile.angle*gain &&
+              speed<this.peakRate*.61 && ms-this.turnStart<=300;
+        if(speed<=0 || ms-this.turnStart>300){
+          this.turnStart=null;
+          this.turn=this.angle=this.peakRate=0;
+        }
+      }
     }
-    return false;
+    // Accumulate sustained unloading, then look for the stop at the bottom.
+    // A preparatory lift, tilt or fast turn must not lock out the next stroke.
+    if(this.start!==null && ms-this.start>340){
+      this.start=null;
+      this.down=this.brake=0;
+    }
+    if(-vertical>=floor && -vertical>=.32*this.g){
+      if(this.start===null)this.start=ms;
+      this.down++;
+      this.brake=0;
+    }else if(this.down<3){
+      this.down=0;
+      this.start=null;
+    }else if(vertical>stop && vertical>.30*this.g) {
+      this.brake++;
+    }else this.brake=0;
+    const impact=this.brake>=2 && ms-this.start>=15 && ms-this.lift>85;
+    if(!impact && !flick)return false;
+    this.direction='Giù';
+    this.message='';
+    this.lock(ms);
+    return true;
   }
-  lock(ms) { this.armed=false; this.last=ms; this.quiet=this.down=0; }
 }
 
 // Descriptor presence alone does not establish access to a working IR stream.
@@ -166,8 +272,12 @@ export class Controllers {
   packet(h,p) {
     if (this.hands[h.side] !== h) return;
     const now = performance.now();
+    if(!h.seen || now-h.seen>110){
+      h.clock=now-15;
+      h.motion.clearStroke();
+    }
     h.seen = now;
-    if (document.hidden || !document.hasFocus()) { h.motion.lock(now); return; }
+    if (document.hidden || !document.hasFocus()) { h.motion.lock(h.clock); h.clock+=15; return; }
     const b = p.buttonStatus;
     const pause = b.plus || b.minus;
     let struck = false;
@@ -177,10 +287,11 @@ export class Controllers {
     for (let k=0;k<3;k++) {
       const a = p.accelerometers[k];
       const g = p.gyroscopes[k];
+      h.clock+=5;
       if (h.motion.sample([a.x.acc,a.y.acc,a.z.acc], g.map(axis => axis.dps),
-        now-(2-k)*5, this.threshold)) struck = true;
+        h.clock, this.threshold)) struck = true;
     }
-    if (struck && !pause && now-(h.lastHit ?? -Infinity)>145) {
+    if (struck && !pause && now-(h.lastHit ?? -Infinity)>110) {
       h.hits++;
       h.lastHit = now;
       this.hit(h.side);

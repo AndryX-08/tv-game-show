@@ -245,3 +245,114 @@ test('HID rumble packet is neutral by default and after a single short pulse',as
   assert.ok(device.out.some(a=>a[10]===0x48 && a[11]===0));
   assert.equal(device.out.filter(a=>a[0]===16 && a[2]!==undefined && a[3]!==1).length,1);
 });
+
+// Motions which used to show activity in both meters without any hit.
+function rig(){
+  const m=new Motion();
+  let time=0,count=0;
+  function feed(n,z=1,x=0,spin=0,threshold=1.05){
+    for(let i=0;i<n;i++,time+=5){
+      if(m.sample([x,0,z],[0,0,spin],time,threshold))count++;
+    }
+  }
+  feed(100);
+  return {m,feed,hits:()=>count};
+}
+for(const [kind,trace] of Object.entries({
+  gentle:[[11,.72],[9,1.36]],
+  diagonal:[[9,.46,.88],[7,1.66,.84]],
+  'fast wrist':[[3,1,0,420],[10,.28,.1,410],[9,1.72,.1,260]],
+  'preparatory lift':[[10,1.69],[10,1.09],[14,.32],[7,.96],[7,1.65]],
+})){
+  test('one hit after '+kind+' gesture, no rebound',()=>{
+    const r=rig();
+    for(const args of trace)r.feed(...args);
+    assert.equal(r.hits(),1);
+    r.feed(7,.35);r.feed(6,1.8);r.feed(55);
+    assert.equal(r.hits(),1);
+  });
+}
+test('consecutive strokes on a moving hand without a stationary interval',()=>{
+  const r=rig();
+  for(let i=0;i<6;i++){
+    r.feed(9,.25);r.feed(7,1.8);r.feed(38,1,0,90);
+  }
+  assert.equal(r.hits(),6);
+});
+test('adapts to a changing grip and rejects rotation without translation',()=>{
+  const m=new Motion();
+  let hits=0,t=0;
+  const feed=(angle,omega,scale)=>{
+    if(m.sample([0,Math.sin(angle)*scale,Math.cos(angle)*scale],[omega,0,0],t,1.05))hits++;
+    t+=5;
+  };
+  for(let i=0;i<100;i++)feed(0,0,1);
+  for(let i=1;i<=60;i++)feed(i*Math.PI/120,300,1);
+  assert.equal(hits,0);
+  for(let i=0;i<20;i++)feed(Math.PI/2,0,i<10?.58:1.55);
+  assert.equal(hits,1);
+});
+test('per-hand wrist learning ignores training, reverse swing and duplicate braking',()=>{
+  for(const sign of [-1,1]){
+    const {m,feed,hits}=rig();
+    m.learn();feed(62);
+    assert.match(m.status,/Ora colpisci/);
+    feed(20,1,0,sign*250);feed(90);
+    assert.match(m.status,/gesto appreso/);
+    feed(20,1,0,-sign*250);feed(50);
+    assert.equal(hits(),0);
+    feed(15,1,0,sign*250);feed(5);
+    assert.equal(hits(),1);
+    feed(6,.4);feed(5,1.8);feed(50);
+    assert.equal(hits(),1);
+    m.reset();assert.equal(m.profile,null);
+  }
+});
+test('short linear gestures can be taught without a wrist flick',()=>{
+  const {m,feed,hits}=rig();
+  const light=()=>{feed(11,.84);feed(10,1.16);feed(90);};
+  light();assert.equal(hits(),0);
+  m.learn();feed(65);light();
+  assert.ok(m.profile);
+  assert.equal(hits(),0);
+  light();assert.equal(hits(),1);
+});
+test('training expires if left idle, invalid IMU data cannot count',()=>{
+  const {m,feed,hits}=rig();
+  m.learn();feed(1450);
+  assert.equal(m.training,null);assert.equal(m.profile,null);
+  feed(80,0);assert.match(m.status,/Nessun dato/);
+  feed(105);assert.ok(m.ready);assert.equal(hits(),0);
+});
+test('both controllers accept bunched Bluetooth packets including a preparatory lift',async t=>{
+  const devices=[new HidPad(0x2006),new HidPad(0x2007)];
+  const {c,events}=setup(t,async({filters})=>devices.filter(d=>d.productId===filters[0].productId));
+  await c.connect(0);await c.connect(1);
+  for(const d of devices){
+    for(let i=0;i<36;i++)d.input();
+    for(const g of [1.65,1.36,1.1,.72,.68,.71,1.0,1.38,1.45,1.05,.6,1.9])d.input({g});
+  }
+  assert.deepEqual(events,['hit0','hit1']);
+});
+test('a wind-up does not cancel the learned axis or consume a hit, even at a quick reversal',()=>{
+  for(const sign of [-1,1]){
+    const {m,feed,hits}=rig();
+    m.learn();feed(62);
+    feed(25,1,0,-sign*240);
+    feed(20,1,0,sign*300);
+    feed(95);
+    assert.ok(m.profile && m.profile.axis[2]*sign>.9);
+    for(const pause of [0,5,20,60]){
+      const before=hits();
+      feed(7,1.72,0,-sign*295);
+      feed(8,.63,0,-sign*295);
+      feed(4,1.42,0,-sign*160);
+      feed(pause);
+      assert.equal(hits(),before);
+      feed(13,1,0,sign*340);
+      feed(4,1,0,sign*90);
+      feed(40);
+      assert.equal(hits(),before+1);
+    }
+  }
+});

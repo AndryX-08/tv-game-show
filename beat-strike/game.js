@@ -1,5 +1,5 @@
 import { clamp, levels, chart, Round, estimateGrid, median } from './engine.js';
-import { Controllers } from './controllers.js';
+import { Controllers } from './controllers.js?motion=3';
 import { Stage } from './scene.js';
 
 const $ = id => document.getElementById(id);
@@ -201,6 +201,13 @@ const hands=[0,1].map(side=>{
   el.querySelector('.pair').onclick=()=>{
     if (pads.hands[side]) void pads.drop(side); else void pads.connect(side);
   };
+  el.querySelector('.learn').onclick=()=>{
+    const h=pads.hands[side];
+    if(!h?.motion.ready)return;
+    if(h.motion.training)h.motion.training=null;
+    else h.motion.learn();
+    displayHand(h);
+  };
   el.querySelector('.test').onclick=()=>pads.hands[side]?.rumble.pulse();
   $('hands').append(el);
   return el;
@@ -213,6 +220,10 @@ const pads=new Controllers({
 function displayHand(h) {
   if (!$('devices').open) return;
   const el=hands[h.side];
+  const learn=el.querySelector('.learn');
+  learn.hidden=!h.motion.ready;
+  text(learn,h.motion.training?'Annulla':h.motion.profile?'Reimpara gesto':'Impara gesto');
+  text(el.querySelector('.status'),h.seen?h.motion.status:'Attendo dati…');
   text(el.querySelector('.acc'),h.motion.g.toFixed(2)+' g');
   text(el.querySelector('.gyro'),Math.round(h.motion.spin)+' °/s');
   el.querySelector('.accBar').value=h.motion.g;
@@ -243,7 +254,10 @@ function syncHands() {
   }
   hands.forEach((el,side)=>{
     const h=pads.hands[side];
-    text(el.querySelector('.status'),!h?'Non collegato':h.motion.ready?'Pronto':h.seen?'Tienilo fermo…':'Attendo dati…');
+    if(!h){
+      text(el.querySelector('.status'),'Non collegato');
+      el.querySelector('.learn').hidden=true;
+    }
     const button=el.querySelector('.pair');
     button.disabled=!supported || pads.pending || pads.closing.has(side);
     el.querySelector('.test').hidden=!h || !pads.vibrate || pads.pending;
@@ -356,7 +370,10 @@ function dismiss(dialog) {
   if (dialog.id==='instructions') $('moreHelp').open=false;
   if (dialog.id==='settings') endCalibration();
   if (dialog.id==='music') { ++loadId; draft=null; chooseReady(); }
-  if (dialog.id==='devices') pads.silence();
+  if (dialog.id==='devices') {
+    for(const h of pads.hands)if(h)h.motion.training=null;
+    pads.silence();
+  }
   $('toast').hidden=true;
   document.body.append($('toast'));
   dialog.close();

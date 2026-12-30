@@ -138,7 +138,7 @@
     <input id="sense" type="range" min="0" max="100" step="1" value="50">
     <div class="line"><label for="vibrate">Vibrazione al colpo <small>Impulso di 45 ms</small></label><input id="vibrate" type="checkbox" role="switch"></div>
     <div class="line"><button class="soft" id="recenter">Ricalibra sensori</button><button class="soft stop" id="kill">Ferma vibrazione</button></div>
-    <p class="note">Prova un colpo verso il basso e fermati un istante prima di risalire. Usa i laccetti e tieni i controller separati.</p>
+    <p class="note">Controlla che il contatore salga di uno a ogni colpo. Se resta a zero, scegli <b>Impara gesto</b>, tieni il polso già alzato e fermo. Aspetta «Ora colpisci ↓». Fai un solo colpo in aria e resta in basso fino a «Pronto». Ripeti per l’altra mano.</p>
     <button class="primary" data-close>Fatto</button>
   </div>
 </dialog>
@@ -201,10 +201,11 @@
       <small class="hits">0 colpi</small>
     </div>
     <button class="soft pair">Collega</button>
+    <button class="soft learn" hidden>Impara gesto</button>
     <button class="soft test" hidden>Prova vibrazione</button>
   </article>
 </template>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="game.js"></script>
+<script type="module" src="game.js?motion=3"></script>
 </body>
 </html>
