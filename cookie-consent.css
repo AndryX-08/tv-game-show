@@ -1,15 +1,14 @@
-/* Local fonts shared with Beat Strike; no Google Fonts request. */
-@font-face{font-family:"Barlow Condensed";src:url("beat-strike/impact.woff") format("woff");font-weight:700;font-display:swap}
-@font-face{font-family:"Space Grotesk";src:url("beat-strike/body.woff") format("woff");font-weight:400;font-display:swap}
-@font-face{font-family:"Space Grotesk";src:url("beat-strike/title.woff") format("woff");font-weight:600 900;font-display:swap}
+/* Original TV Game Night fonts, served locally. See BebasNeue-OFL.txt and Nunito-OFL.txt. */
+@font-face{font-family:"Bebas Neue";src:url("BebasNeue-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"Nunito";src:url("Nunito-Variable.ttf") format("truetype");font-weight:400 900;font-display:swap}
 #tvgn-consent[open]{display:block}
-#tvgn-consent{color:#f5f3ed;background:#151529;width:min(570px,calc(100% - 28px));max-width:100%;max-height:calc(100dvh - 28px);margin:auto;padding:0;border:1px solid #ffffff27;border-radius:20px;box-shadow:0 24px 80px #000b;font-family:"Space Grotesk",system-ui,sans-serif;overflow:auto;overscroll-behavior:contain}
+#tvgn-consent{color:#f5f3ed;background:#151529;width:min(570px,calc(100% - 28px));max-width:100%;max-height:calc(100dvh - 28px);margin:auto;padding:0;border:1px solid #ffffff27;border-radius:20px;box-shadow:0 24px 80px #000b;font-family:"Nunito",system-ui,sans-serif;overflow:auto;overscroll-behavior:contain}
 #tvgn-consent::backdrop{background:#05050ebd;backdrop-filter:blur(7px)}
 #tvgn-consent [hidden],iframe[data-cookie-src][hidden],.external-consent[hidden]{display:none!important}
 .consent-panel{padding:clamp(20px,4.4vw,32px)}
 .consent-brand{font-size:.77rem;letter-spacing:1.55px;font-weight:700;color:#e1c74b;display:flex;align-items:center;gap:8px;margin-bottom:12px}
 .consent-shield{border:1px solid #e1c74b;border-radius:7px;line-height:20px;width:22px;text-align:center}
-#tvgn-consent-title{font:700 clamp(29px,5vw,39px)/1.08 "Barlow Condensed",sans-serif;letter-spacing:.3px;color:#fff;margin:0 0 14px}
+#tvgn-consent-title{font:700 clamp(29px,5vw,39px)/1.08 "Bebas Neue",sans-serif;letter-spacing:.3px;color:#fff;margin:0 0 14px}
 #tvgn-consent p{font-size:14px;line-height:1.55;margin:.7rem 0;color:#d9d8e7}
 #tvgn-consent .consent-note{color:#b4b3ca;font-size:13px}
 .consent-options{margin:18px 0 4px;border:1px solid #ffffff1a;border-radius:12px;background:#0d0e20}
@@ -23,13 +22,13 @@
 .consent-option input:checked{background:#9e8527;border-color:#e4ca66}
 .consent-option input:checked::after{transform:translateX(18px)}
 .consent-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:20px 0 12px}
-#tvgn-consent .consent-choice{font:700 13px/1.2 "Space Grotesk",sans-serif;min-height:45px;padding:10px 8px;cursor:pointer;border:1px solid #e5cb65;color:#ffe284;background:#e5cb650c;border-radius:9px;text-align:center}
+#tvgn-consent .consent-choice{font:700 13px/1.2 "Nunito",sans-serif;min-height:45px;padding:10px 8px;cursor:pointer;border:1px solid #e5cb65;color:#ffe284;background:#e5cb650c;border-radius:9px;text-align:center}
 #tvgn-consent .consent-choice:hover{background:#e5cb6524}
 #tvgn-consent .consent-save{grid-column:1/-1}
 #tvgn-consent :focus-visible,[data-cookie-settings]:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .consent-privacy{font-size:12px;color:#c6c4da;text-underline-offset:3px}
 .cookie-footer{margin:1.2rem 0 .4rem;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 16px}
-.cookie-footer a,.cookie-link{font:700 12px/1.4 "Space Grotesk",sans-serif;color:#c9c7d7;background:none;border:0;text-decoration:underline;text-underline-offset:4px;cursor:pointer;padding:7px 3px}
+.cookie-footer a,.cookie-link{font:700 12px/1.4 "Nunito",sans-serif;color:#c9c7d7;background:none;border:0;text-decoration:underline;text-underline-offset:4px;cursor:pointer;padding:7px 3px}
 .external-consent{padding:1.3rem;background:#15152b;border:1px solid #ffffff22;border-radius:14px;color:#ccc;text-align:center;font-size:.88rem;line-height:1.6;margin:0 0 1rem}
 .external-consent button{display:inline-block;margin-top:6px;color:#ffe284}
 @media(max-width:450px){.consent-actions{grid-template-columns:1fr}.consent-actions button{width:100%}.consent-panel{padding:20px}.consent-option{padding:12px 10px}}

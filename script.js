@@ -4684,12 +4684,12 @@ function makeAffariStudioTexture(reveal=null){
     ctx.fillStyle=revealColor;
     ctx.shadowColor=revealColor;
     ctx.shadowBlur=26;
-    ctx.font='900 112px Barlow Condensed, Arial';
+    ctx.font='900 112px Bebas Neue, Arial';
     ctx.fillText(formatMoney(reveal.pkg.prize),canvas.width/2,plaqueY+142);
     ctx.shadowBlur=0;
   }else{
     ctx.fillStyle='#F5C518';
-    ctx.font='900 72px Barlow Condensed, Arial';
+    ctx.font='900 72px Bebas Neue, Arial';
     ctx.fillText('AFFARI TUOI',canvas.width/2,plaqueY+plaqueH/2+5);
   }
 
@@ -6166,7 +6166,7 @@ function showAUAFail(){
   playAuaErrorSound();
   document.getElementById('aua-content').innerHTML=`<div style="text-align:center;background:rgba(231,76,60,.12);border:1px solid rgba(231,76,60,.4);border-radius:18px;padding:1.5rem">
     <div style="font-size:2rem;margin-bottom:.5rem">💥</div>
-    <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;color:#E74C3C;letter-spacing:2px">HAI SBAGLIATO!</div>
+    <div style="font-family:'Bebas Neue',sans-serif;font-size:1.8rem;color:#E74C3C;letter-spacing:2px">HAI SBAGLIATO!</div>
     <div style="font-size:.85rem;color:var(--mut);margin:.4rem 0 0">Hai detto quella giusta... si ricomincia, ma il tempo continua!</div></div>`;
   auaState.qIdx=0;
   auaState.answered=0;
