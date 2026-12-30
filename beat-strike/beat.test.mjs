@@ -1,40 +1,76 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Round, chart, distance, estimateGrid, median } from './engine.js';
-import { Controllers, Motion } from './controllers.js';
+import { Controllers, Motion, hasIRReport } from './controllers.js';
 import { JoyConLeft } from './joy-con-webhid.js';
 import { ShortRumble } from './rumble.js';
 
-for (const [level, count] of [54,94,115].entries()) {
-  test('Neon Rush · full run at level '+level, () => {
-    const notes=chart(49,120,0,level);
-    const r=new Round(notes,level);
-    assert.equal(notes.length,count);
-    for(const n of notes) {
-      assert.equal(distance(n.time,n.time,49,level),0);
-      assert.equal(r.hit(n.side,n.time).label,'Perfetto');
-    }
-    r.expire(Infinity);
-    assert.equal(r.accuracy,100);
-    assert.equal(r.misses,0);
-    assert.equal(r.combo,count);
-    assert.equal(r.multiplier,4);
-    assert.equal(r.score,[17100,33100,41500][level]);
-  });
-}
-test('first beat, offsets, tempo and scroll acceleration',()=>{
-  const notes=chart(49,120,.117,1);
-  assert.equal(notes[0].time,2.117);
-  assert.ok(distance(44,43.5,49,1)>distance(3,2.5,49,1));
-  assert.ok(distance(3,2.5,49,2)>distance(3,2.5,49,0));
-  for (const bpm of [50,79,120,150,175,223,230]) {
-    const last=[-10,-10];
-    for (const n of chart(50,bpm,.135,2)) {
-      assert.ok(n.time-last[n.side]>=.235);
-      last[n.side]=n.time;
-      assert.ok(n.time<=49.52);
+function fixture(times,sampleRate=44100,duration=20){
+  const length=sampleRate*duration, signal=new Float32Array(length);
+  for(const time of times) {
+    const start=Math.round(time*sampleRate);
+    for(let i=0;i<.14*sampleRate && start+i<length;i++){
+      const t=i/sampleRate;
+      signal[start+i]+=.9*Math.sin(2*Math.PI*62*t)*Math.exp(-t*23);
     }
   }
+  return {sampleRate,length,numberOfChannels:2,getChannelData:i=>i?signal:new Float32Array(length)};
+}
+
+for (const bpm of [75,90,120,145,175]) {
+  test('tempo and absolute hit times at '+bpm+' BPM, bass in right channel',()=>{
+    const times=[];
+    for(let t=.113;t<19.9;t+=60/bpm)times.push(t);
+    const analysis=estimateGrid(fixture(times));
+    assert.ok(Math.abs(analysis.bpm-bpm)<1.5,analysis.bpm);
+    assert.ok(analysis.peaks.filter(p=>p.kick).length>=times.length*.9);
+    assert.ok(Math.abs(analysis.phase-.113)<.016);
+    for(let level=0;level<3;level++){
+      const notes=chart(20,analysis,level);
+      const r=new Round(notes,level),last=[-1,-1];
+      assert.ok(notes.length>10);
+      for(const n of notes){
+        assert.ok(n.time-last[n.side]>=.27);
+        last[n.side]=n.time;
+        assert.equal(distance(n.time,n.time,20,level),0);
+        const t=times.find(t=>Math.abs(t-n.time)<.016);
+        assert.ok(t);
+        assert.equal(r.hit(n.side,t).label,'Perfetto');
+      }
+      r.expire(Infinity);
+      assert.equal(r.accuracy,100);
+      assert.equal(r.combo,notes.length);
+    }
+  });
+}
+test('tempo switch beyond 95 seconds, silent break and extra syncopated kick',()=>{
+  const times=[];
+  for(let t=.1;t<98;t+=.625)times.push(t);
+  for(let t=102.1;t<120;t+=.4)times.push(t);
+  times.push(106.3);
+  const a=estimateGrid(fixture(times,16000,120));
+  const notes=chart(120,a,2);
+  assert.ok(a.range[0]<=97 && a.range[1]>=149);
+  assert.ok(!notes.some(n=>n.time>98 && n.time<102));
+  assert.ok(notes.some(n=>Math.abs(n.time-106.3)<.016));
+  for (const n of notes)assert.ok(times.some(t=>Math.abs(t-n.time)<.016));
+  for (const t of times.filter(t=>t>=102.1 && t<119.3))assert.ok(notes.some(n=>Math.abs(t-n.time)<.016));
+});
+test('accelerando follows attacks and movement stays continuous',()=>{
+  const times=[];
+  for(let t=.3;t<19;t+=.63-.017*t)times.push(t);
+  const a=estimateGrid(fixture(times,48000));
+  const notes=chart(20,a,1);
+  assert.ok(notes.length>=times.length*.9);
+  for(const n of notes)assert.ok(times.some(t=>Math.abs(n.time-t)<.016));
+  assert.ok(distance(44,43.5,49,1)>distance(3,2.5,49,1));
+  assert.ok(distance(3,2.5,49,2)>distance(3,2.5,49,0));
+});
+test('no made-up pattern in silence',()=>{
+  const a=estimateGrid(fixture([]));
+  assert.equal(a.bpm,null);
+  assert.equal(a.uncertain,true);
+  assert.deepEqual(chart(20,a,1),[]);
 });
 test('two notes on the same beat must be hit independently',()=>{
   const r=new Round([{time:2,side:0},{time:2,side:1}],1);
@@ -46,7 +82,7 @@ test('two notes on the same beat must be hit independently',()=>{
   assert.equal(r.maxCombo,1);
 });
 test('expired notes are penalised only once and reset combo',()=>{
-  const r=new Round(chart(49,120,0,0),0);
+  const r=new Round([{time:2,side:0},{time:3,side:1}],0);
   assert.equal(r.hit(0,-.8),undefined);
   r.hit(0,2);
   r.expire(3.21);
@@ -78,24 +114,39 @@ test('a pulsing bass at 120 BPM keeps its tempo at 44.1 kHz and 48 kHz',()=>{
     assert.ok(Math.abs(grid.phase-.1)<.015);
   }
 });
-test('reject motion during calibration, tolerate tilt, suppress rebound, then re-arm',()=>{
-  const m=new Motion();
-  const sample=(t,g=[0,0,1],w=[0,0,0])=>m.sample(g,w,t,1.05);
-  for(let i=0;i<99;i++) assert.equal(sample(i*5),false);
-  assert.equal(sample(495,[0,0,3]),false);
-  assert.equal(m.ready,false);
-  for(let i=0;i<100;i++)sample(500+i*5);
-  assert.ok(m.ready);
-  for(let i=0;i<150;i++){
-    const t=i*.008;
-    assert.equal(sample(1000+i*5,[0,Math.sin(t),Math.cos(t)],[0,92,0]),false);
+test('gravity-referenced strikes require stable calibration and braking, not lateral, lift or rebound',()=>{
+  for(const axis of [[0,0,1],[0,-1,0],[.6,0,-.8]]){
+    const m=new Motion();
+    let t=0, hits=0;
+    function samples(scale,count,spin=0){
+      for(let i=0;i<count;i++){
+        if(m.sample(axis.map(v=>v*scale),[0,0,spin],t,1.05))hits++;
+        t+=5;
+      }
+    }
+    samples(1,99);samples(2,1);
+    assert.equal(m.ready,false);
+    samples(1,100);
+    assert.ok(m.ready);
+    samples(1,3,420); samples(1,55);
+    samples(2,6);samples(.1,10);samples(1,55);
+    samples(0,1);samples(2,1);samples(1,50);
+    assert.equal(hits,0);
+    samples(.3,9,140);samples(1.9,5);
+    samples(.15,5);samples(2,4);
+    assert.equal(hits,1);
+    samples(1,45);samples(.1,9);samples(2.1,3);
+    assert.equal(hits,2);
+    assert.equal(m.direction,'Giù');
   }
-  assert.equal(sample(1750,[0,3,1]),true);
-  assert.equal(sample(1790,[0,-3,1]),false);
-  for(let i=0;i<50;i++)sample(1800+i*5);
-  assert.equal(sample(2050,[0,1.3,1.32],[0,0,270]),true);
+  const m=new Motion();
+  for(let i=0;i<100;i++)m.sample([0,0,1],[0,0,0],5*i,1.05);
+  for(let i=0;i<10;i++)assert.equal(m.sample([i<5?2:-2,0,1],[40,0,0],500+5*i,1.05),false);
 });
-
+test('IR descriptor check is diagnostic only',()=>{
+  assert.equal(hasIRReport({collections:[{inputReports:[{reportId:48}]}]}),false);
+  assert.equal(hasIRReport({collections:[{children:[{inputReports:[{reportId:49}]}]}]}),true);
+});
 class HidPad extends EventTarget {
   constructor(productId) {
     super();
@@ -146,7 +197,11 @@ test('HID parsing on two devices, short frames, unplug and reconnect',async t=>{
     for(let i=0;i<36;i++)d.input();
   }
   assert.ok(c.hands.every(h=>h.motion.ready));
-  for(const d of devices){d.input({g:3});d.input({g:3});}
+  for(const d of devices){d.input({keys:192});d.input({keys:0});}
+  assert.deepEqual(events,[]);
+  for(const d of devices){d.input({g:.2});d.input({g:.2});}
+  await new Promise(resolve=>setTimeout(resolve,16));
+  for(const d of devices){d.input({g:2});d.input({g:2});}
   assert.deepEqual(events,['hit0','hit1']);
   devices[1].input({system:2});devices[1].input({system:2});
   assert.equal(events.filter(x=>x==='pause').length,1);
@@ -159,7 +214,7 @@ test('HID parsing on two devices, short frames, unplug and reconnect',async t=>{
   await c.connect(0);
   devices[0].input({keys:128});
   devices[0].input({keys:128});
-  assert.equal(events.filter(x=>x==='hit0').length,2);
+  assert.equal(events.filter(x=>x==='hit0').length,1);
   await c.close();
   assert.ok(devices.every(d=>!d.opened));
 });

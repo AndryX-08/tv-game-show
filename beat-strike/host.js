@@ -25,6 +25,23 @@
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     let ready = false;
+    let round;
+    const seen=new Set();
+    async function credit(r){
+      if(r.pending || r.saved || !r.score)return;
+      r.pending=true;
+      let status;
+      try{
+        status=typeof creditBeatStrike==='function'
+          ? await creditBeatStrike(r.uid,r.id,r.score) : 'guest';
+      }catch(err){
+        console.warn('Accredito Beat Strike non confermato',err);
+        status='failed';
+      }
+      r.pending=false;
+      r.saved=status==='saved';
+      frame.contentWindow?.postMessage({type:'beat-strike:credit',id:r.id,status},location.origin);
+    }
     function receive({source,origin,data}) {
       if (source !== frame.contentWindow || origin !== location.origin || !data) return;
       if (data.type === 'beat-strike:ready') {
@@ -33,11 +50,19 @@
         frame.focus();
       } else if (data.type === 'beat-strike:close') {
         modal.close();
-      } else if (data.type === 'beat-strike:result' && ready && typeof recordNightEvent === 'function') {
+      } else if (ready && data.type === 'beat-strike:start') {
+        if(typeof data.id!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(data.id) || seen.has(data.id))return;
+        seen.add(data.id);
+        round={id:data.id,uid:typeof beatStrikeAccount==='function'?beatStrikeAccount():null};
+      } else if (ready && round && data.id===round.id) {
+        if(data.type==='beat-strike:retry'){void credit(round);return;}
+        if(data.type!=='beat-strike:result' || round.score!==undefined)return;
         const {score,combo,accuracy} = data;
-        if (![score,combo,accuracy].every(n=>Number.isSafeInteger(n) && n>=0) || accuracy>100) return;
-        // Keep arcade scores local and independent of the Firebase leaderboard.
-        recordNightEvent('beat_strike_result',{
+        if (![score,combo,accuracy].every(n=>Number.isSafeInteger(n) && n>=0) ||
+          accuracy>100 || score>1800000 || combo>4500 || score%5!==0) return;
+        round.score=score;
+        void credit(round);
+        if (typeof recordNightEvent === 'function') recordNightEvent('beat_strike_result',{
           game:'beat-strike',gameLabel:'Beat Strike',
           title:'Beat Strike · '+score.toLocaleString('it-IT')+' punti',
           detail:'Combo massima '+combo+' · Precisione '+accuracy+'%',

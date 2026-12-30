@@ -34,13 +34,19 @@ try{
   console.warn('Firebase Messaging non inizializzato nel service worker:',err);
 }
 
-const CACHE_NAME = 'tv-game-night-v41';
-const BEAT_SCOPE = new URL('./beat-strike/', self.registration.scope).href;
+const CACHE_NAME = 'tv-game-night-v42';
+const ROOT = new URL('./', self.registration.scope);
 const APP_SHELL = [
   './',
   './index.html',
   './404.html',
   './script.js',
+  './cookie-consent.js',
+  './cookie-consent.css',
+  './style.css',
+  './beat-strike/body.woff',
+  './beat-strike/title.woff',
+  './beat-strike/impact.woff',
   './beat-strike/host.js',
   './manifest.webmanifest',
   './Icone/favicon.svg',
@@ -69,7 +75,7 @@ self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
       .then(keys => Promise.all(keys
-        .filter(key => key !== CACHE_NAME)
+        .filter(key => key.startsWith('tv-game-night-') && key !== CACHE_NAME)
         .map(key => caches.delete(key))
       ))
       .then(() => self.clients.claim())
@@ -96,55 +102,35 @@ self.addEventListener('notificationclick', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
 
-  // The game lives in an iframe. Cache its document under its own URL
-  // so it can never replace the TV Game Night home page in the offline cache.
-  if (event.request.mode === 'navigate' && event.request.url.startsWith(BEAT_SCOPE)) {
-    event.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME);
-      try {
-        const response = await fetch(event.request);
-        if (response.ok) await cache.put(event.request, response.clone());
-        return response;
-      } catch {
-        return (await cache.match(event.request)) || Response.error();
+  const url=new URL(event.request.url);
+  // Optional external resources must never be intercepted or cached here.
+  if(url.origin!==ROOT.origin || !url.pathname.startsWith(ROOT.pathname))return;
+  event.respondWith((async()=>{
+    const cache=await caches.open(CACHE_NAME);
+    const navigation=event.request.mode==='navigate';
+    const relative=url.pathname.slice(ROOT.pathname.length);
+    // Keep privacy, host and game pages separate from the cached home.
+    const key=navigation && (!relative || relative==='index.html')
+      ? new URL('index.html',ROOT).href : event.request;
+    if(!navigation){
+      const cached=await cache.match(key);
+      if(cached)return cached;
+    }
+    let response;
+    try {
+      response=await fetch(event.request);
+    }catch{
+      const cached=await cache.match(key);
+      if(cached)return cached;
+      if(navigation && relative && !relative.includes('.')){
+        // The local 404 bridge validates the app route and restores its base.
+        return (await cache.match(new URL('404.html',ROOT).href)) || Response.error();
       }
-    })());
-    return;
-  }
-
-  if (event.request.mode === 'navigate') {
-    event.respondWith(
-      fetch(event.request).then(response => {
-        if (!response || !response.ok) {
-          return caches.match('./index.html').then(cached => cached || fetch('./index.html'));
-        }
-
-        const responseToCache = response.clone();
-        caches.open(CACHE_NAME).then(cache => cache.put('./index.html', responseToCache));
-        return response;
-      }).catch(() => caches.match('./index.html'))
-    );
-    return;
-  }
-
-  event.respondWith(
-    caches.match(event.request).then(cached => {
-      if (cached) return cached;
-
-      return fetch(event.request).then(response => {
-        if (!response || response.status !== 200 || response.type !== 'basic') {
-          return response;
-        }
-
-        const responseToCache = response.clone();
-        caches.open(CACHE_NAME).then(cache => cache.put(event.request, responseToCache));
-        return response;
-      }).catch(() => {
-        if (event.request.mode === 'navigate') {
-          return caches.match('./index.html');
-        }
-        return undefined;
-      });
-    })
-  );
+      return Response.error();
+    }
+    if(response.status===200 && !response.redirected){
+      try { await cache.put(key,response.clone()); } catch { /* storage unavailable */ }
+    }
+    return response;
+  })());
 });

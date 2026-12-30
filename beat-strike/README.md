@@ -8,25 +8,31 @@ Dalla radice del progetto esegui `python3 -m http.server 8000 --bind 127.0.0.1` 
 
 1. Abbina separatamente i due Joy-Con al Mac con Bluetooth. Chiudi altre app o demo che li stanno usando.
 2. Scegli **Collega Joy-Con** e autorizza prima il sinistro e poi il destro. WebHID richiede un contesto sicuro, come HTTPS o localhost.
-3. Tieni i controller fermi per circa mezzo secondo. Quando leggi **Pronto**, prova alcuni colpi in aria con i laccetti indossati. Se un gesto produce due colpi, abbassa la sensibilità.
+3. Tieni i controller fermi per circa mezzo secondo. Quando leggi **Pronto**, dai un colpo verso il basso, fermandoti in aria con i laccetti indossati. Se un gesto produce due colpi, abbassa la sensibilità.
 4. Apri **Calibra** e segui la cassa per 12 battiti usando la stessa uscita audio della partita. La stima del ritardo include anche il tuo tempo di reazione.
 5. Scegli la difficoltà e premi **Gioca**. Colpisci quando il quadrato raggiunge il centro del bersaglio. Azzurro a sinistra, rosa a destra. Per le note doppie usa entrambe le mani.
 
 ## Comandi
 
-- Movimento, ZL o L, tasto F o tocco a sinistra per la corsia azzurra.
-- Movimento, ZR o R, tasto J o tocco a destra per la corsia rosa.
+- Colpo verso il basso del Joy-Con sinistro, tasto F o tocco a sinistra per la corsia azzurra.
+- Colpo verso il basso del Joy-Con destro, tasto J o tocco a destra per la corsia rosa.
 - Spazio o pulsanti più e meno per pausa e ripresa. Perdita del focus e disconnessione mettono il gioco in pausa.
 - V spegne la vibrazione. Il feedback è facoltativo e disattivato all'avvio. Ogni impulso ha un arresto programmato dopo 45 ms. Congestione Bluetooth, una scheda sospesa o un distacco fisico possono impedire la consegna puntuale dello stop.
 
 ## Musica e punteggio
 
-Neon Rush è un brano strumentale originale di 49 secondi generato con Sound a 120 BPM. Per una traccia personale scegli **Cambia brano**. Il browser stima BPM e primo battito, entrambi modificabili. L'analisi funziona meglio con tempo costante. Il file resta in memoria nel browser.
+Neon Rush è un brano strumentale originale di 49 secondi generato con Sound a 120 BPM. Per una traccia personale scegli **Cambia brano**. Il file resta in memoria nel browser. Su tutte le tracce, incluse quelle con cambi di tempo, il gioco esamina l'intero segnale in passi di 5 ms, rileva gli attacchi in banda larga e nei bassi e stima il tempo locale in finestre sovrapposte di 6 secondi. I bersagli usano gli istanti degli accenti rilevati. La difficoltà regola la distanza minima tra colpi e le finestre di giudizio. Una linea di basso e una cassa possono essere confuse. Tempi dimezzati o raddoppiati, ritmi deboli e brani senza percussioni possono produrre stime incerte.
 
-Perfetto vale 100 punti e Bene 65. Ogni 8 colpi consecutivi il moltiplicatore sale fino a ×4. Una nota persa o un colpo fuori tempo azzera la combo. Il record di Neon Rush è locale per difficoltà. I punti arcade non modificano la classifica Firebase.
+Il gioco usa il tempo di uscita di Web Audio anche dopo una pausa. Per compensare il ritardo Bluetooth o della TV, usa **Calibra**. Quando il Joy-Con è pronto, alterna la discesa e una breve frenata in aria. Lascia tornare la mano a riposo tra due colpi. I pulsanti dorsali non generano punti.
+
+Perfetto vale 100 punti e Bene 65. Ogni 8 colpi consecutivi il moltiplicatore sale fino a ×4. Una nota persa o un colpo fuori tempo azzera la combo. Il record di Neon Rush è locale per difficoltà. Quando avvii il gioco dalla home, i punti vengono sommati per intero all'account Firebase attivo alla partenza, anche anonimo. Il gioco aperto direttamente resta locale. La transazione aggiorna `users` e `leaderboard` e crea un evento immutabile in `scoreEvents` con ID per utente e partita. Il controllo si basa sulle regole in `firestore.rules`, che devono essere attive. Il pulsante di riprova riusa lo stesso ID. Attendi la conferma prima di uscire. Come negli altri giochi, il calcolo del punteggio avviene nel client e non offre verifica anti-cheat lato server.
+
+## Sensore IR
+
+Il gioco usa i pacchetti IMU 0x30. Il pannello controlla se il dispositivo destro dichiara il report HID 0x31 nel browser. Anche se compare, questo non garantisce di ricevere immagini o di poter stimare il battito. Il driver attuale non inizializza la modalità MCU della fotocamera e non raccoglie dati cardiaci.
 
 ## Driver e test
 
 Il gioco include una copia locale di [joy-con-webhid 0.11.0](https://github.com/tomayac/joy-con-webhid/tree/103d33214f0e530019006ea81e696ae1552a1a5e). Esporta solo le due classi dei Joy-Con e apre esclusivamente i dispositivi selezionati. Il modulo di vibrazione è condiviso con la [demo corretta nel fork](https://github.com/AndryX-08/joy-con-webhid/commit/3e5e76d5b5f4c9cd9ef14ae03a5072ef34cffe54). Vedi [licenze](LICENSES.txt).
 
-Con Node.js 24, dalla cartella del gioco esegui `node --test beat.test.mjs`. I test simulano i pacchetti HID. La sensibilità e il ritardo Bluetooth vanno verificati sull'hardware in uso.
+Con Node.js 24, dalla cartella del gioco esegui `node --test *.test.mjs`. I test simulano i pacchetti HID, tracce con ritmi diversi e transazioni Firestore. Il test di integrazione legge anche il file script.js nella radice del progetto. La sensibilità e il ritardo Bluetooth vanno verificati sull'hardware in uso.

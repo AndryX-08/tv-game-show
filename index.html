@@ -22,15 +22,21 @@
 <link rel="icon" href="Icone/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="Icone/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
+<script>
+  const tvgnBase = document.createElement("base");
+  tvgnBase.href = new URL("./", location.href).href;
+  document.head.append(tvgnBase);
+</script>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="cookie-consent.css">
+<script src="cookie-consent.js"></script>
 <meta name="theme-color" content="#08081A">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="TV Game Night">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="google-site-verification" content="EDQehZrVf_RM7yRgTsABSED3sfPZ8tM5RFziHaBg9b4" />
-<meta name="google-adsense-account" content="ca-pub-5825437395557584">
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4337217490929448" crossorigin="anonymous"></script>
+<!-- Ads paused until a Google-certified CMP is configured. -->
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -57,13 +63,11 @@
   }
 }
 </script>
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5825437395557584" crossorigin="anonymous"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-messaging-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-analytics-compat.js"></script>
 <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
 </head><body>
 <div class="pwa-install-tip" id="pwaInstallTip" role="dialog" aria-live="polite" aria-label="Installa TV Game Night">
@@ -216,6 +220,7 @@
     const intro = document.getElementById('openingIntro');
     const introShown = localStorage.getItem('tvgn-intro-shown') === '1';
     if(introShown){
+      introClosed=true;
       if(intro){
         intro.style.setProperty('display','none','important');
         intro.style.setProperty('visibility','hidden','important');
@@ -271,6 +276,7 @@
     <button class="auth-btn anon" onclick="loginAnonymously()">
       Continua senza account
     </button>
+    <div class="cookie-footer"><a href="privacy-policy.html#cookie" data-cookie-policy>Privacy e cookie</a><button type="button" class="cookie-link" data-cookie-settings>Preferenze cookie</button></div>
   </div>
 </div>
 
@@ -371,7 +377,8 @@
       </div>
       <div class="profile-legal" aria-label="Documenti legali">
         <a href="termini-condizioni.html" target="_blank" rel="noopener">Termini e condizioni</a>
-        <a href="privacy-policy.html" target="_blank" rel="noopener">Privacy policy</a>
+        <a data-cookie-policy href="privacy-policy.html#cookie" target="_blank" rel="noopener">Privacy policy</a>
+        <button type="button" class="cookie-link" data-cookie-settings>Preferenze cookie</button>
       </div>
       <div class="profile-actions">
         <button class="auth-btn anon" style="flex:1" onclick="closeProfilePopup()">Annulla</button>
@@ -397,7 +404,8 @@
     <div id="storeItems" class="store-items"></div>
     <div class="profile-legal" aria-label="Documenti legali">
       <a href="termini-condizioni.html" target="_blank" rel="noopener">Termini e condizioni</a>
-      <a href="privacy-policy.html" target="_blank" rel="noopener">Privacy policy</a>
+      <a data-cookie-policy href="privacy-policy.html#cookie" target="_blank" rel="noopener">Privacy policy</a>
+        <button type="button" class="cookie-link" data-cookie-settings>Preferenze cookie</button>
     </div>
     <div class="profile-actions">
       <button class="auth-btn anon" style="flex:1" onclick="closeStorePopup()">Annulla</button>
@@ -562,6 +570,7 @@
     </div>
   </div>
   <div class="scores-panel" id="home-leaderboard"></div>
+  <footer class="cookie-footer"><a data-cookie-policy href="privacy-policy.html#cookie">Informativa privacy e cookie</a><button type="button" class="cookie-link" data-cookie-settings>Preferenze cookie</button></footer>
 </div>
 
 <div class="screen recap-screen" id="s-recap">
@@ -595,7 +604,7 @@
 <!-- SETUP -->
 <div class="screen" id="s-setup">
   <button class="btn-back" onclick="goTo('s-hero')"><img src="Icone_syst/home.png" alt="" aria-hidden="true">Menu</button>
-  <div style="font-family:'Bebas Neue',sans-serif;font-size:1.7rem;letter-spacing:3px;margin-bottom:.25rem">Configurazione</div>
+  <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.7rem;letter-spacing:3px;margin-bottom:.25rem">Configurazione</div>
   <div style="font-size:.8rem;color:var(--mut);margin-bottom:1.2rem">Giocatori, squadre e timer</div>
   <div class="step-block">
     <div class="step-label">① Giocatori</div>
@@ -660,7 +669,7 @@
 <!-- PICK REAZIONE -->
 <div class="screen" id="s-pick-chain">
   <button class="btn-back" onclick="goTo('s-hero')"><img src="Icone_syst/home.png" alt="" aria-hidden="true">Menu</button>
-  <div style="font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Chi fa la catena?</div>
+  <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Chi fa la catena?</div>
   <div style="font-size:.82rem;color:var(--mut);margin-bottom:1rem">Seleziona la coppia: giocheranno insieme parola dopo parola</div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.2rem">
     <div>
@@ -678,7 +687,7 @@
 <!-- PICK 1 (AUA) -->
 <div class="screen" id="s-pick">
   <button class="btn-back" onclick="goTo('s-hero')"><img src="Icone_syst/home.png" alt="" aria-hidden="true">Menu</button>
-  <div style="font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Chi gioca?</div>
+  <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Chi gioca?</div>
   <div style="font-size:.82rem;color:var(--mut);margin-bottom:1.2rem">Seleziona il giocatore che risponderà alle domande</div>
   <div class="aua-intro-wrapper" id="aua-intro-effects">
     <div class="intro-card">
@@ -700,7 +709,7 @@
 <!-- PICK TABOO -->
 <div class="screen" id="s-pick-taboo">
   <button class="btn-back" onclick="goTo('s-hero')"><img src="Icone_syst/home.png" alt="" aria-hidden="true">Menu</button>
-  <div style="font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Chi spiega?</div>
+  <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Chi spiega?</div>
   <div style="font-size:.82rem;color:var(--mut);margin-bottom:1.2rem">Seleziona il giocatore che descriverà la parola senza dire quelle proibite</div>
   <div class="player-pick-grid" id="pick-grid-taboo"></div>
   <button class="btn-gold" id="btn-pick-taboo-go" style="width:100%" disabled>APRI TABOO ›</button>
@@ -709,7 +718,7 @@
 <!-- PICK HIGHER OR LOWER -->
 <div class="screen" id="s-pick-hol">
   <button class="btn-back" onclick="goTo('s-hero')"><img src="Icone_syst/home.png" alt="" aria-hidden="true">Menu</button>
-  <div style="font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Higher or Lower</div>
+  <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Higher or Lower</div>
   <div style="font-size:.82rem;color:var(--mut);margin-bottom:1.2rem">Scegli il concorrente e una categoria. Alla prima risposta sbagliata il turno finisce.</div>
   <div class="hol-setup">
     <div>
@@ -727,7 +736,7 @@
 <!-- PICK AFFARI TUOI -->
 <div class="screen" id="s-pick-affari">
   <button class="btn-back" onclick="goTo('s-hero')"><img src="Icone_syst/home.png" alt="" aria-hidden="true">Menu</button>
-  <div style="font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Affari Tuoi</div>
+  <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Affari Tuoi</div>
   <div style="font-size:.82rem;color:var(--mut);margin-bottom:1.2rem">Scegli il concorrente, poi prendi il tuo pacco e ascolta le offerte dell'uomo misterioso.</div>
   <div class="player-pick-grid" id="pick-grid-affari"></div>
   <button class="btn-gold" id="btn-pick-affari-go" style="width:100%" disabled>ENTRA IN STUDIO ›</button>
@@ -736,7 +745,7 @@
 <!-- PICK INDOVINA IL FILM -->
 <div class="screen" id="s-pick-movie">
   <button class="btn-back" onclick="goTo('s-hero')"><img src="Icone_syst/home.png" alt="" aria-hidden="true">Menu</button>
-  <div style="font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Indovina il Film</div>
+  <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Indovina il Film</div>
   <div style="font-size:.82rem;color:var(--mut);margin-bottom:1rem">Film e cast arrivano dal proxy TMDB collegato a Cloudflare. Scegli il concorrente e indovina dai poster e dagli indizi.</div>
   <div class="movie-api-box">
     <div style="font-size:.7rem;font-weight:900;letter-spacing:2px;text-transform:uppercase;color:var(--gold);margin-bottom:.35rem">API collegata</div>
@@ -749,7 +758,7 @@
 <!-- PICK GHIGLIOTTINA -->
 <div class="screen" id="s-pick-ghigliottina">
   <button class="btn-back" onclick="goTo('s-hero')"><img src="Icone_syst/home.png" alt="" aria-hidden="true">Menu</button>
-  <div style="font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">La Ghigliottina</div>
+  <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">La Ghigliottina</div>
   <div style="font-size:.82rem;color:var(--mut);margin-bottom:1rem">Scegli il concorrente durante la sigla. Dopo 15 secondi la finale parte automaticamente.</div>
   <div class="player-pick-grid" id="pick-grid-ghigliottina"></div>
 </div>
@@ -757,7 +766,7 @@
 <!-- PICK FIGHT LIST -->
 <div class="screen" id="s-pick-fightlist">
   <button class="btn-back" onclick="goTo('s-hero')"><img src="Icone_syst/home.png" alt="" aria-hidden="true">Menu</button>
-  <div style="font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Fight List</div>
+  <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Fight List</div>
   <div style="font-size:.82rem;color:var(--mut);margin-bottom:1.2rem">Scegli chi gioca: la categoria verra scelta casualmente appena parte il timer.</div>
   <div class="player-pick-grid" id="pick-grid-fightlist"></div>
   <button class="btn-gold" id="btn-pick-fightlist-go" style="width:100%" disabled>INIZIA FIGHT LIST ›</button>
@@ -766,7 +775,7 @@
 <!-- PICK 2 (EREDITA) -->
 <div class="screen" id="s-pick2">
   <button class="btn-back" onclick="goTo('s-hero')"><img src="Icone_syst/home.png" alt="" aria-hidden="true">Menu</button>
-  <div style="font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Chi sfida chi?</div>
+  <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Chi sfida chi?</div>
   <div style="font-size:.82rem;color:var(--mut);margin-bottom:1rem">Seleziona i due sfidanti</div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1.2rem">
     <div>
@@ -784,7 +793,7 @@
 <!-- PICK RUOTA -->
 <div class="screen" id="s-pick-wheel">
   <button class="btn-back" onclick="goTo('s-hero')"><img src="Icone_syst/home.png" alt="" aria-hidden="true">Menu</button>
-  <div style="font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Chi inizia?</div>
+  <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Chi inizia?</div>
   <div style="font-size:.82rem;color:var(--mut);margin-bottom:1.2rem">Seleziona il primo concorrente: dopo il video introduttivo si entra in gioco.</div>
   <div class="aua-intro-wrapper" id="wheel-intro-effects">
     <div class="intro-card">
@@ -806,7 +815,7 @@
 <!-- AUA GAME -->
 <div class="screen" id="s-aua">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.8rem">
-    <div style="font-family:'Bebas Neue',sans-serif;font-size:1.4rem;letter-spacing:3px;color:var(--gold)">🎡 Avanti un Altro</div>
+    <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.4rem;letter-spacing:3px;color:var(--gold)">🎡 Avanti un Altro</div>
     <div style="font-size:.8rem;color:var(--mut)">Gioca: <span id="aua-pname" style="color:var(--txt);font-weight:800"></span></div>
   </div>
   <div class="timer-bar-wrap"><div class="timer-bar" id="aua-tbar" style="width:100%"></div></div>
@@ -821,7 +830,7 @@
 <!-- EREDITA GAME -->
 <div class="screen" id="s-eredita">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem">
-    <div style="font-family:'Bebas Neue',sans-serif;font-size:1.4rem;letter-spacing:3px;color:var(--gold)">🔠 L'Eredità</div>
+    <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.4rem;letter-spacing:3px;color:var(--gold)">🔠 L'Eredità</div>
     <div style="font-size:.78rem;color:var(--mut)" id="ere-word-counter">Parola 1 / 10</div>
   </div>
   <div class="space-bar-hint" onclick="onSpacePress()" style="cursor:pointer;">
@@ -1030,10 +1039,11 @@
 <!-- INTESA SCORE -->
 <div class="screen" id="s-intesa-score">
   <button class="btn-back" onclick="goTo('s-hero')"><img src="Icone_syst/home.png" alt="" aria-hidden="true">Menu</button>
-  <div style="font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Punteggi L'Intesa</div>
+  <div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Punteggi L'Intesa</div>
   <div style="font-size:.82rem;color:var(--mut);margin-bottom:1.2rem">Se l'iframe non viene visualizzato, <a href="https://www.ed0.it/games/intesavincente/" target="_blank" rel="noopener" style="color:white">aprilo in una nuova scheda</a>.</div>
   <div class="intesa-iframe-wrap">
-    <iframe id="intesa-iframe" title="L'Intesa Vincente" sandbox="allow-scripts allow-forms allow-same-origin allow-popups" loading="lazy" src="https://www.ed0.it/games/intesavincente/" frameborder="0" style="width:100%;min-height:420px;height:42vh;max-height:740px;border:0;border-radius:18px;overflow:hidden"></iframe>
+    <div class="external-consent" id="intesa-iframe-consent">Per mostrare il gioco incorporato puoi autorizzare i contenuti esterni. Puoi anche inserire i punteggi manualmente. <button type="button" class="cookie-link" data-cookie-settings>Gestisci cookie</button></div>
+    <iframe id="intesa-iframe" hidden title="L'Intesa Vincente" sandbox="allow-scripts allow-forms allow-same-origin allow-popups" loading="lazy" data-cookie-src="https://www.ed0.it/games/intesavincente/" frameborder="0" style="width:100%;min-height:420px;height:42vh;max-height:740px;border:0;border-radius:18px;overflow:hidden"></iframe>
   </div>
   <div style="background:rgba(52,152,219,.08);border:1px solid rgba(52,152,219,.2);border-radius:12px;padding:1rem;margin-bottom:1.4rem">
     <div style="font-size:.7rem;font-weight:900;letter-spacing:2px;text-transform:uppercase;color:#3498DB;margin-bottom:.8rem">Giocatore 1</div>
@@ -1052,10 +1062,11 @@
 <!-- GUESS AND MATCH SCORE -->
 <div class="screen" id="s-guessmatch-score">
 <button class="btn-back" onclick="goTo('s-hero')"><img src="Icone_syst/home.png" alt="" aria-hidden="true">Menu</button>
-<div style="font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Punteggi Guess and Match</div>
+<div style="font-family:'Barlow Condensed',sans-serif;font-size:1.8rem;letter-spacing:3px;color:var(--gold);margin-bottom:.25rem">Punteggi Guess and Match</div>
 <div style="font-size:.82rem;color:var(--mut);margin-bottom:1.2rem">Se l'iframe non viene visualizzato, <a href="https://dialed.gg" target="_blank" rel="noopener" style="color:white">aprilo in una nuova scheda</a>.</div>
 <div class="intesa-iframe-wrap">
-<iframe id="guessmatch-iframe" title="Guess and Match" sandbox="allow-scripts allow-forms allow-same-origin allow-popups" loading="lazy" src="https://dialed.gg" frameborder="0" style="width:100%;min-height:420px;height:42vh;max-height:740px;border:0;border-radius:18px;overflow:hidden"></iframe>
+<div class="external-consent" id="guessmatch-iframe-consent">Per mostrare il gioco incorporato puoi autorizzare i contenuti esterni. Puoi anche inserire i punteggi manualmente. <button type="button" class="cookie-link" data-cookie-settings>Gestisci cookie</button></div>
+    <iframe id="guessmatch-iframe" hidden title="Guess and Match" sandbox="allow-scripts allow-forms allow-same-origin allow-popups" loading="lazy" data-cookie-src="https://dialed.gg" frameborder="0" style="width:100%;min-height:420px;height:42vh;max-height:740px;border:0;border-radius:18px;overflow:hidden"></iframe>
 </div>
 <div style="background:rgba(52,152,219,.08);border:1px solid rgba(52,152,219,.2);border-radius:12px;padding:1rem;margin-bottom:1.4rem">
 <div style="font-size:.7rem;font-weight:900;letter-spacing:2px;text-transform:uppercase;color:#3498DB;margin-bottom:.8rem">Giocatore 1</div>
