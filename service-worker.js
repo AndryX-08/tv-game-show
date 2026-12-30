@@ -34,12 +34,14 @@ try{
   console.warn('Firebase Messaging non inizializzato nel service worker:',err);
 }
 
-const CACHE_NAME = 'tv-game-night-v39';
+const CACHE_NAME = 'tv-game-night-v40';
+const BEAT_SCOPE = new URL('./beat-strike/', self.registration.scope).href;
 const APP_SHELL = [
   './',
   './index.html',
   './404.html',
   './script.js',
+  './beat-strike/host.js',
   './manifest.webmanifest',
   './Icone/favicon.svg',
   './Icone/logo.png',
@@ -93,6 +95,22 @@ self.addEventListener('notificationclick', event => {
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
+
+  // The game lives in an iframe. Cache its document under its own URL
+  // so it can never replace the TV Game Night home page in the offline cache.
+  if (event.request.mode === 'navigate' && event.request.url.startsWith(BEAT_SCOPE)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      try {
+        const response = await fetch(event.request);
+        if (response.ok) await cache.put(event.request, response.clone());
+        return response;
+      } catch {
+        return (await cache.match(event.request)) || Response.error();
+      }
+    })());
+    return;
+  }
 
   if (event.request.mode === 'navigate') {
     event.respondWith(
