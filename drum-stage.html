@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#08081a">
-  <title>Drum Stage · TV Game Night</title>
+  <title>Drum Stage · Sfida a due · TV Game Night</title>
   <link rel="icon" href="Icone/favicon.svg">
   <link rel="stylesheet" href="cookie-consent.css">
-  <link rel="stylesheet" href="drum-stage.css">
+  <link rel="stylesheet" href="drum-stage.css?duel=1">
 </head>
 <body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
@@ -34,72 +34,87 @@
 <main>
   <div id="intro">
     <h1>Drum <em>Stage</em></h1>
-    <p id="subtitle">Prova gli strumenti. In partita colpisci quando la nota tocca l’anello.</p>
+    <p id="subtitle">Un Joy-Con a testa, in orizzontale. Premi il tasto quando la nota tocca l’anello.</p>
   </div>
-  <section id="hud" hidden aria-label="Punteggio">
-    <div>Punti<b id="score">0</b></div>
-    <div>Combo<b id="combo">0</b></div>
-    <div>Precisione<b id="accuracy">—</b></div>
-  </section>
-  <section id="stage" aria-label="Batteria">
-    <canvas id="board" aria-hidden="true"></canvas>
+  <section id="stage" aria-label="Sfida a due">
+    <div id="versus" aria-hidden="true">VS</div>
     <div id="count"></div>
-    <div class="pads">
-      <button class="pad" aria-label="Rullante, sinistra, tasto F"><span><kbd>F</kbd> Rullante</span><small>↙ Sinistra</small></button>
-      <button class="pad" aria-label="Cassa, davanti in basso, tasto G"><span><kbd>G</kbd> Cassa</span><small>↓ Davanti</small></button>
-      <button class="pad" aria-label="Piatto, destra, tasto J"><span><kbd>J</kbd> Piatto</span><small>↘ Destra</small></button>
-    </div>
   </section>
+  <template id="player">
+    <section class="player">
+      <div class="playerBar">
+        <b class="playerName"></b>
+        <span class="connection"></span>
+        <div class="points" hidden>
+          <strong class="score">0</strong>
+          <span class="combo">0 ×1</span>
+          <span class="accuracy">—</span>
+        </div>
+      </div>
+      <div class="kit">
+        <canvas aria-hidden="true"></canvas>
+        <div class="pads"></div>
+      </div>
+    </section>
+  </template>
   <section id="deck">
     <div class="track">
-      <svg><use href="#notes"/></svg>
-      <div><small id="meta">Brano · 120 BPM</small><strong id="trackName">Neon Rush</strong></div>
+      <button id="browse" aria-label="Cerca brano">
+        <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <span><small id="meta">Cerca brano · 120 BPM</small><strong id="trackName">Neon Rush</strong></span>
+      </button>
       <button class="soft icon" id="uploadBtn" aria-label="Carica brano" title="Carica brano"><svg><use href="#upload"/></svg></button>
       <input id="file" type="file" accept="audio/*" hidden>
     </div>
     <div class="levels" role="group" aria-label="Difficoltà">
       <button aria-pressed="false">Facile</button><button aria-pressed="true">Normale</button><button aria-pressed="false">Esperto</button>
     </div>
-    <button id="start" class="primary"><svg><use href="#play"/></svg><span id="action">Gioca</span></button>
+    <button id="start" class="primary"><svg><use href="#play"/></svg><span id="action">Sfida</span></button>
   </section>
   <section id="timeline" hidden>
-    <b id="playing"></b><progress id="progress" max="1" value="0"></progress><span id="time"></span>
+    <b id="playing"></b><progress id="progress" max="1" value="0" aria-label="Avanzamento brano"></progress><span id="time"></span>
   </section>
 </main>
+<dialog id="library" aria-labelledby="libraryTitle">
+  <button class="close" aria-label="Chiudi">×</button>
+  <h2 id="libraryTitle">Scegli un brano</h2>
+  <form id="finder">
+    <input type="search" id="query" placeholder="Cerca titolo o artista" aria-label="Titolo o artista" maxlength="80" autocomplete="off">
+    <button class="soft" type="submit">Cerca online</button>
+  </form>
+  <small id="catalogHint">La ricerca online usa Wikimedia Commons e mostra solo audio CC0. Invii il testo a Wikimedia solo con «Cerca online».</small>
+  <button class="soft" id="preferences" hidden>Gestisci contenuti esterni</button>
+  <p id="notice" role="status"></p>
+  <div id="tracks"></div>
+</dialog>
 <dialog id="settings" aria-labelledby="devicesTitle">
   <button class="close" aria-label="Chiudi">×</button>
   <h2 id="devicesTitle">Gestisci Joy-Con</h2>
-  <p id="support">Abbina i Joy-Con via Bluetooth e autorizzali uno alla volta in Chrome. Indossa i laccetti e tieni le mani distanti.</p>
-  <p>Premi <b>Impara i colpi</b>. Parti al centro col polso alzato. A ogni <b>Ora</b> fai un colpo in aria e torna al centro. Fai 5 colpi per zona con la stessa mano. Alla fine puoi rifare anche una sola zona.</p>
+  <p id="support">Abbinali via Bluetooth e collegali uno alla volta in Chrome. Tienili in orizzontale e prova i tre tasti qui sotto.</p>
   <div id="devices"></div>
-  <section id="coach" hidden style="background:#08081a;border-radius:14px;padding:14px;text-align:center">
-    <strong id="cue" role="status" style="font-size:21px;color:#f5c518"></strong>
-    <progress id="steps" style="display:block;width:100%;margin:12px auto"></progress>
-    <span id="feedback" style="display:block;margin-bottom:10px"></span>
-    <button class="soft" id="skip" hidden>Colpo perso</button>
-    <button class="soft" id="cancelTrial">Annulla</button>
-  </section>
+  <label id="ownerRow" hidden>Account TV Game Night
+    <select id="owner"><option value="0">G1 · Joy-Con L</option><option value="1">G2 · Joy-Con R</option></select>
+  </label>
   <p id="warning" role="status"></p>
-  <label style="justify-content:start"><input type="checkbox" id="remember" style="flex:none">Ricorda i profili L e R su questo browser</label>
-  <button class="soft" id="erase">Cancella profili</button>
-  <button class="soft" id="export">Esporta prove JSON</button>
-  <label>Sensibilità <input type="range" min="0" max="90" value="60" id="sensitivity"><output id="sensValue">60%</output></label>
   <label>Ritardo <input type="range" min="-150" max="350" step="5" value="0" id="offset"><output id="offsetValue">0 ms</output></label>
-  <p>Se colpisci a tempo ma risulti in ritardo, aumenta i millisecondi. Le prove restano sul dispositivo. Il file esportato contiene dati dei movimenti, senza audio o immagini.</p>
-  <details><summary style="cursor:pointer">Diagnostica IR · solo Joy-Con R</summary>
-    <p>Prima di collegare R per giocare, verifica se il controller risponde in modalità IR. Il test non acquisisce immagini. Al termine ricollega R per suonare.</p>
+  <p>Se colpisci a tempo ma risulti in ritardo, aumenta i millisecondi per entrambi.</p>
+  <details><summary>Diagnostica IR · solo Joy-Con R</summary>
+    <p>Prima di collegare R puoi verificare se risponde in modalità IR. Il test non acquisisce immagini.</p>
     <button class="soft" id="irTest">Verifica IR</button><p role="status" id="irResult"></p>
   </details>
   <button class="primary closePanel">Fatto</button>
 </dialog>
 <dialog id="instructions" aria-labelledby="howTitle">
   <button class="close" aria-label="Chiudi">×</button>
-  <h2 id="howTitle">Come si gioca</h2>
-  <p>Collega i Joy-Con e insegna a ciascuno tre colpi. Parti dal centro e muovi il polso in diagonale a sinistra, in avanti e in basso, oppure in diagonale a destra. Mantieni la stessa impugnatura.</p>
-  <p>Il gioco riconosce la traiettoria del gesto. Spostare la mano di lato e poi fare tre discese identiche non basta.</p>
-  <p>Prima di premere Gioca puoi suonare liberamente con i Joy-Con, toccando gli strumenti o usando <b>F · G · J</b>.</p>
-  <p>Colpisci quando la nota raggiunge l’anello. Un colpo perfetto vale 100 punti, uno buono 65. Ogni 8 colpi di fila aumenta il moltiplicatore, fino a ×4. Pausa con spazio o + / −.</p>
-  <p>Puoi caricare un brano dal dispositivo. L’analisi avviene nel browser e stima gli strumenti dagli accenti della traccia.</p>
+  <h2 id="howTitle">Sfida a due</h2>
+  <p>Tenete un Joy-Con a testa in orizzontale. Le note sono identiche sui due lati. Premete un solo tasto quando il blocco colorato tocca l’anello.</p>
+  <table>
+    <thead><tr><th>Strumento</th><th>G1 · L</th><th>G2 · R</th></tr></thead>
+    <tbody><tr><td>Rullante</td><td>↑</td><td>B</td></tr><tr><td>Cassa</td><td>→</td><td>Y</td></tr><tr><td>Piatto</td><td>↓</td><td>X</td></tr></tbody>
+  </table>
+  <p>Potete anche usare <b>A S D</b> e <b>J K L</b> o toccare gli strumenti. Per la pausa usate spazio, + o −.</p>
+  <p>Perfetto vale 100 punti, Bene 65. Ogni 8 colpi di fila il moltiplicatore sale fino a ×4. Vince chi fa più punti.</p>
+  <p>Premi la lente per cercare un brano. Dalla home puoi assegnare l’account a G1 o G2 in «Gestisci Joy-Con» prima della sfida. L’altro gioca come ospite.</p>
   <button class="primary closePanel">Ho capito</button>
 </dialog>
 <dialog id="breakPanel" aria-labelledby="pausedTitle">
@@ -107,10 +122,11 @@
   <button class="primary" id="resume">Riprendi</button><button class="soft" id="adjust">Gestisci Joy-Con</button><button class="soft menu">Torna al menu</button>
 </dialog>
 <dialog id="result" aria-labelledby="finishTitle">
-  <h2 id="finishTitle">Fine brano</h2><strong id="total"></strong><p id="stats"></p><p id="saved" role="status"></p>
-  <button class="soft" id="retry" hidden>Riprova il salvataggio</button><button class="primary" id="again">Rigioca</button><button class="soft menu">Torna al menu</button>
+  <h2 id="finishTitle">Fine sfida</h2>
+  <div id="totals"></div><p id="saved" role="status"></p>
+  <button class="soft" id="retry" hidden>Riprova il salvataggio</button><button class="primary" id="again">Rivincita</button><button class="soft menu">Torna al menu</button>
 </dialog>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="drum-game.js?lab=2"></script>
+<script type="module" src="drum-game.js?duel=1"></script>
 </body>
 </html>

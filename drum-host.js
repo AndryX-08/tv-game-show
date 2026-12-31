@@ -7,6 +7,10 @@
   let frame,previous,round;
   window.drumStageHost={
     close(){dialog.close();},
+    tracks(){
+      if(typeof SARABANDA_TRACKS==='undefined')return [];
+      return SARABANDA_TRACKS.map(({title,artist,src})=>({title,artist,src}));
+    },
     start(){
       if(!dialog.open)return null;
       round={id:crypto.randomUUID(),uid:typeof beatStrikeAccount==='function'?beatStrikeAccount():null};
@@ -52,7 +56,7 @@
     frame.title='Drum Stage';
     frame.allow="hid 'self'; fullscreen 'self'; autoplay 'self'";
     frame.style.cssText='display:block;width:100%;height:100%;border:0';
-    frame.src='drum-stage.html';
+    frame.src='drum-stage.html?duel=1';
     previous=document.body.style.overflow;
     document.body.style.overflow='hidden';
     dialog.append(frame);

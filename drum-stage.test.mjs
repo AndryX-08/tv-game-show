@@ -2,79 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {DrumMotion,drumChart,DrumControllers} from './drum-engine.js';
+import {duel,winner,keyboard,drumChart,DrumControllers} from './drum-engine.js';
 import {estimateGrid,Round} from './beat-strike/engine.js';
 
-function setup(m=new DrumMotion()){
-  let ms=0;
-  const hits=[];
-  const step=(n,x=0,z=1,spin=0)=>{
-    while(n-->0)if(m.sample([x,0,z],[0,0,spin],ms+=5,.9))hits.push(m.lane);
-  };
-  step(120);
-  const strike=(x,spin=0)=>{step(12,x,.58,spin);step(6,-x,1.52);};
-  const teach=(f)=>{
-    m.begin();
-    for(const i of [-1,0,1]){
-      step(185);
-      assert.equal(m.capture,'go');
-      f(i);
-    }
-    assert.ok(m.trained);
-    assert.deepEqual(hits,[]);
-  };
-  return {m,step,hits,strike,teach};
-}
-test('three directions work on both grips, including a lift and a rebound',()=>{
-  for(const sign of [-1,1]){
-    const {step,strike,teach,hits}=setup();
-    teach(x=>strike(sign*x*.55));
-    for(const x of [1,-1,0,1,0,-1]){
-      step(42);
-      step(9,0,1.36);
-      step(5,0,.81);
-      strike(sign*x*.41);
-      step(4,0,.50);step(4,0,1.62);
-    }
-    assert.deepEqual(hits,[2,0,1,2,1,0]);
-  }
-});
-test('repeating the same gesture during calibration does not teach a false zone',()=>{
-  const {step,strike,m,hits}=setup();
-  m.begin();step(190);strike(0);step(195);strike(0);
-  assert.equal(m.templates.length,1);assert.match(m.hint,/simile/);
-  assert.deepEqual(hits,[]);
-});
-test('learned wrist-only stroke, reverse lift and side-only movement',()=>{
-  const {step,strike,teach,hits}=setup();
-  teach(x=>x===0?step(18,0,1,300):strike(x*.55));
-  step(65);step(15,0,1,-310);step(45);step(20,.65);step(20,-.65);step(45);
-  assert.deepEqual(hits,[]);
-  step(17,0,1,286);step(55);
-  assert.deepEqual(hits,[1]);
-});
-test('controller packet path assigns separate templates to both hands',()=>{
-  const old=globalThis.document;
-  globalThis.document={hasFocus:()=>true};
-  try{
-    const hits=[];
-    const c=new DrumControllers({report(){},change(){},hit:side=>hits.push([side,c.hands[side].motion.lane])});
-    for(const side of [0,1]){
-      const h=c.hands[side]={motion:null,side,hits:0};
-      function feed(n,x=0,z=1){
-        const p={buttonStatus:{},accelerometers:Array(3).fill({x:{acc:x},y:{acc:0},z:{acc:z}}),gyroscopes:Array(3).fill(Array(3).fill({dps:0}))};
-        while(n-->0)c.packet(h,p);
-      }
-      feed(40);h.motion.begin();
-      const direction=side?-1:1;
-      for(const x of [-1,0,1]){
-        feed(70);feed(5,x*direction*.55,.6);feed(3,-x*direction*.55,1.4);
-      }
-      feed(40);feed(5,.55,.6);feed(3,-.55,1.4);
-    }
-    assert.deepEqual(hits,[[0,2],[1,0]]);
-  }finally{globalThis.document=old;}
-});
 test('notes follow bass, mid and high transients through a tempo change',()=>{
   const sampleRate=44100, duration=13, data=new Float32Array(sampleRate*duration);
   const attacks=[];
@@ -114,55 +44,7 @@ test('home uses a single receipt and keeps score bound to the starting player',a
   assert.equal(await host.finish(next,100,1,100),'guest');
   assert.equal(calls,1);
 });
-test('WebHID raw 0x30 reports: learn three gestures, hit each zone and disconnect',async()=>{
-  const old=globalThis.document;
-  globalThis.document={hidden:false,hasFocus:()=>true};
-  const device=Object.assign(new EventTarget(),{productId:0x2006,vendorId:0x057e,
-    async open(){this.opened=true;},async close(){this.opened=false;},async sendReport(){}});
-  const lanes=[];
-  const ctl=new DrumControllers({report(){},change(){},pause(){},error:assert.fail,hit:i=>lanes.push(ctl.hands[i].motion.lane)});
-  ctl.hid={requestDevice:async()=>[device]};
-  function send(n,x=0,z=1){
-    const data=new DataView(new ArrayBuffer(48));
-    for(let i=0;i<3;i++){
-      data.setInt16(12+12*i,Math.round(x*4096),true);
-      data.setInt16(16+12*i,Math.round(z*4096),true);
-    }
-    while(n-->0)device.dispatchEvent(Object.assign(new Event('inputreport'),{data,reportId:48,device}));
-  }
-  try{
-    await ctl.connect(0);
-    send(40);
-    const hand=ctl.hands[0];
-    hand.motion.begin();
-    for(let i=0;i<2;i++)for(const x of [-1,0,1]){
-      send(70);hand.lastHit=-Infinity; // reports are replayed faster than real time
-      send(4,x*.55,.6);send(3,-x*.55,1.42);
-    }
-    assert.deepEqual(lanes,[0,1,2]);
-  }finally{await ctl.close();globalThis.document=old;}
-  assert.equal(device.opened,false);
-});
 import {probe} from './drum-ir.js';
-test('five examples per lane, independent new samples, persistence and cancellation',()=>{
-  for(const sign of [-1,1]){
-    const {m,step,strike,hits}=setup();
-    m.begin(5);
-    for(const lane of [-1,0,1])for(const amount of [.49,.52,.62,.56,.47]){
-      step(155);strike(sign*amount*lane);
-    }
-    assert.equal(m.examples.length,15);
-    assert.ok(m.trained);
-    assert.equal(hits.length,0);
-    const copy=setup();
-    copy.m.install(JSON.parse(JSON.stringify(m.examples)));
-    copy.m.begin(5);copy.m.cancel();
-    for(const lane of [0,-1,1,-1,1,0]){
-      copy.step(60);copy.step(6,0,1.3);copy.strike(lane*.43*sign);
-    }
-    assert.deepEqual(copy.hits,[1,0,2,0,2,1]);
-  }
-});
 test('IR probe only accepts R, checks actual state and restores standard mode',async()=>{
   const calls=[];
   const device=Object.assign(new EventTarget(),{vendorId:0x057e,productId:0x2006,
@@ -183,82 +65,103 @@ test('IR probe only accepts R, checks actual state and restores standard mode',a
   assert.equal(device.opened,false);
 });
 
-test('two atypical first strikes cannot veto the next three, even at two strikes per second',()=>{
-  for(const sign of [-1,1]){
-    const {m,step,strike,hits}=setup();
-    m.begin(5);
-    step(85);
-    for(const [index,x] of [.55,.55,-.55,-.55,-.55,0,0,0,0,0,.55,.55,.55,.55,.55].entries()){
-      assert.equal(m.capture,'go');
-      strike(sign*x);
-      assert.equal(m.examples.length,index+1);
-      step(82);
+import {catalog,filterTracks,searchCommons,readTrack} from './drum-library.js';
+
+test('identical lanes and windows, independent hits, high combos, misses and tie',()=>{
+  for(const level of [0,1,2]){
+    const notes=Array.from({length:12},(_,i)=>({time:i*.5,side:i%3}));
+    const pair=duel(notes,level),[a,b]=pair;
+    assert.deepEqual(a.notes,b.notes);
+    assert.equal(winner(pair),null);
+    for(const n of notes){
+      a.hit(n.side,n.time);
+      assert.equal(b.notes[notes.indexOf(n)].done,false);
+      b.hit(n.side,n.time);
     }
-    assert.ok(m.trained);
-    assert.deepEqual(hits,[]);
-    for(const x of [-.55,0,.55]){strike(sign*x);step(65);}
-    assert.deepEqual(hits,[0,1,2]);
+    assert.equal(a.maxCombo,12);
+    assert.equal(b.score,a.score);
+    assert.equal(winner(pair),null);
+    assert.ok(notes.every(n=>n.done===undefined));
+    for(const side of [0,1]){
+      const next=duel(notes,level);
+      next[side].hit(0,0);
+      next[1-side].hit(1,0);
+      next.forEach(r=>r.expire(Infinity));
+      assert.equal(winner(next),side);
+      assert.equal(next[side].misses,11);
+      assert.equal(next[1-side].misses,12);
+      assert.equal(next[side].extra,0);
+    }
   }
 });
-
-test('overlapping zones finish, report ambiguity, and allow targeted repair or cancellation',()=>{
-  const {m,step,strike,hits}=setup();
-  let saves=0;
-  m.onLearn=()=>saves++;
-  m.begin(5);
-  for(const x of [-.55,-.55,.55])for(let n=0;n<5;n++){step(160);strike(x);}
-  assert.deepEqual(m.conflicts,[0,1]);
-  assert.equal(saves,1);
-  step(75);strike(-.55);
-  assert.deepEqual(hits,[],'indistinguishable zones must not default to snare');
-  const original=m.examples;
-  m.begin(5,1);
-  assert.equal(m.target,1);assert.equal(m.total,5);
-  step(130);strike(0);
-  m.cancel();
-  assert.equal(m.examples,original);
-  assert.equal(saves,1);
-  m.begin(5,1);
-  for(let n=0;n<5;n++){step(110);strike(0);}
-  assert.equal(saves,2);
-  assert.deepEqual(m.conflicts,[]);
-  assert.deepEqual(m.examples.slice(0,5),original.slice(0,5));
-  assert.deepEqual(m.examples.slice(10),original.slice(10));
-  assert.equal(m.examples.length,15);
-  for(const x of [-.55,0,.55]){step(60);strike(x);}
-  assert.deepEqual(hits,[0,1,2]);
+test('keyboard uses distinct halves',()=>{
+  assert.deepEqual([... 'ASDJKL'].map(k=>keyboard('Key'+k)),[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2]]);
+  assert.equal(keyboard('KeyF'),undefined);
 });
-
-test('light gestures progress, rest and immediate recoil do not count as examples',()=>{
-  const {m,step,hits}=setup();
-  m.begin(5);
-  step(560);
-  assert.equal(m.examples.length,0);
-  for(const x of [-.2,0,.2])for(let n=0;n<5;n++){
-    step(12,x,.845);step(6,-x,1.155);
-    const recorded=m.examples.length;
-    step(8,0,.5);step(5,0,1.5);
-    assert.equal(m.examples.length,recorded);
-    step(105);
+test('WebHID L and R, no motion, no repeated hits while held, pause, disconnect and re-pair',async()=>{
+  const old=globalThis.document;
+  globalThis.document={hidden:false,hasFocus:()=>true};
+  const hid=new EventTarget(),writes=[],hits=[],pauses=[];
+  const devices=[0x2006,0x2007].map(productId=>Object.assign(new EventTarget(),{
+    vendorId:0x057e,productId,async open(){this.opened=true;},async close(){this.opened=false;},
+    async sendReport(id,buf){if(id===1)writes.push([...buf.slice(9)]);}
+  }));
+  hid.requestDevice=async({filters})=>devices.filter(d=>d.productId===filters[0].productId);
+  const c=new DrumControllers({hit:(...args)=>hits.push(args),pause:x=>pauses.push(x),error:()=>{},change(){}},hid);
+  function input(side,bits=0,shared=0,id=48){
+    const data=new DataView(new ArrayBuffer(60),3,48);
+    data.setUint8(side?2:4,bits);data.setUint8(3,shared);data.setInt16(12,30000,true);
+    devices[side].dispatchEvent(Object.assign(new Event('inputreport'),{data,reportId:id}));
   }
-  assert.ok(m.trained);
-  assert.deepEqual(hits,[]);
-  for(const x of [-.2,0,.2]){
-    step(12,x,.845);step(6,-x,1.155);step(70);
-  }
-  assert.deepEqual(hits,[0,1,2]);
+  try{
+    await c.connect(0);await c.connect(1);
+    assert.equal(writes.filter(([k,v])=>k===64 && v===0).length,2);
+    assert.ok(!writes.some(([k,v])=>(k===64||k===72)&&v===1));
+    for(const side of [0,1]){
+      input(side);input(side,0xff,0,49);
+      for(const bit of side?[4,1,2]:[2,4,1]){
+        input(side,bit);input(side,bit);input(side,bit);input(side);
+      }
+      input(side,0xf8);input(side,7,side?2:1);input(side,7,side?2:1);input(side);
+    }
+    assert.deepEqual(hits,[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2]]);
+    assert.deepEqual(pauses,[false,false]);
+    input(0,2);input(1,4);input(0,6);input(1,5);
+    assert.deepEqual(hits.slice(-4),[[0,0],[1,0],[0,1],[1,1]]);
+    input(0);input(0,7);input(0,7);
+    assert.deepEqual(hits.pop(),[0,-1]);
+    globalThis.document.hidden=true;input(0);input(0,1);
+    globalThis.document.hidden=false;input(0,1);
+    assert.equal(hits.length,10);
+    hid.dispatchEvent(Object.assign(new Event('disconnect'),{device:devices[0]}));
+    assert.equal(pauses.at(-1),true);assert.equal(c.hands[0],null);
+    input(0,2);
+    await c.drop(1);await c.connect(1);input(1,2);
+    assert.equal(hits.length,11);
+  }finally{await c.close();globalThis.document=old;}
+  assert.ok(devices.every(d=>!d.opened));
 });
-
-test('a slower wrist-only stroke accepted during teaching still works in play',()=>{
-  const {m,step,strike,hits}=setup();
-  m.begin(5);
-  for(const x of [-.5,0,.5])for(let n=0;n<5;n++){
-    step(155);
-    if(x===0){step(21,0,1,87);step(4);}else strike(x);
-  }
-  assert.ok(m.trained);
-  step(85);step(21,0,1,-87);step(55);
-  assert.deepEqual(hits,[]);
-  step(21,0,1,86);step(60);
-  assert.deepEqual(hits,[1]);
+test('Sarabanda, local search and allowed CC0 audio only',async()=>{
+  const list=catalog([{title:'Città',artist:'ABC',src:'Sarabanda/citta.mp3'},{src:'https://example.com/song'}]);
+  assert.equal(filterTracks(list,'ABC cittA')[0].source,'Sarabanda');
+  assert.equal(list.filter(t=>t.source==='Sarabanda').length,1);
+  assert.equal(filterTracks(list,'Roller Fever')[0].source,'CC0');
+  const save=globalThis.fetch;
+  try{
+    const url='https://upload.wikimedia.org/wikipedia/commons/1/11/Example.ogg';
+    const page=(license,src=url)=>({title:'File:Example.ogg',imageinfo:[{url:src,mime:'application/ogg',size:2000,
+      extmetadata:{LicenseShortName:{value:license}}}]});
+    globalThis.fetch=async (href,options)=>{
+      assert.equal(options.credentials,'omit');
+      assert.ok(new URL(href).searchParams.get('gsrsearch').includes('incategory:CC-Zero'));
+      return Response.json({query:{pages:[page('CC0'),page('CC BY'),page('CC0','https://example.com/file')]}});
+    };
+    assert.deepEqual((await searchCommons('beat')).map(t=>t.src),[url]);
+    globalThis.fetch=async()=>new Response('fail',{status:404});
+    await assert.rejects(readTrack(list[0]));
+    globalThis.fetch=async()=>new Response('fail',{headers:{'Content-Length':1e9}});
+    await assert.rejects(readTrack(list[0]));
+    globalThis.fetch=async()=>new Response(new Uint8Array([5,9]));
+    assert.deepEqual([...new Uint8Array(await readTrack(list[0]))],[5,9]);
+  }finally{globalThis.fetch=save;}
 });
