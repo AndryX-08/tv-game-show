@@ -12,16 +12,28 @@ export function analyseParts([base,...parts]){
   if(parts.length!==3 || !base || parts.some(p=>!p || p.sampleRate!==base.sampleRate ||
       Math.abs(p.length-base.length)>.05*base.sampleRate))
     throw Error('Usa quattro tracce sincronizzate della stessa durata (tolleranza 50 ms).');
+  // Measure the pulse across the whole kit. Each drum can play only a
+  // fraction of the beats. Give the analyser separate channel views to
+  // avoid phase cancellation and another full-length copy of the song.
+  const channels=parts.flatMap(p=>Array.from({length:p.numberOfChannels},(_,c)=>p.getChannelData(c)));
+  const kit=estimateGrid({
+    sampleRate:base.sampleRate,length:Math.min(base.length,...parts.map(p=>p.length)),
+    numberOfChannels:channels.length,getChannelData:i=>channels[i]
+  });
   const grids=parts.map(estimateGrid);
   const hits=[];
   for(const [side,grid] of grids.entries()){
     if(!grid.peaks.length)throw Error('Nessun colpo riconoscibile nella traccia '+['rullante','cassa','piatti'][side]+'.');
+    let k=0;
     grid.peaks.forEach((p,i)=>{
+      while(kit.peaks[k+1]?.time<=p.time)k++;
+      const pulse=kit.peaks[k];
+      const period=pulse && Math.abs(pulse.time-p.time)<2 && pulse.period || p.period;
       hits.push({time:p.time,side,next:grid.peaks[i+1]?.time??base.duration,
-        priority:p.strength*(p.beat?1.2:1)*(p.accent?1.1:1),period:p.period});
+        priority:p.strength*(p.beat?1.2:1)*(p.accent?1.1:1),period});
     });
   }
-  const main=grids[1].bpm||grids.find(g=>g.bpm)?.bpm;
+  const main=kit.bpm||grids[1].bpm||grids.find(g=>g.bpm)?.bpm;
   return {buffer:base,parts,hits,bpm:main};
 }
 

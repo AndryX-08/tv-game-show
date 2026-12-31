@@ -3,7 +3,7 @@ import { starter, catalog, filterTracks, searchCommons, readTrack } from './drum
 import { probe } from './drum-ir.js';
 import { capturePulse } from './drum-pulse.js?cal=3';
 import { levels, estimateGrid } from './beat-strike/engine.js';
-import { LiveMix, makeMix, analyseParts, partChart } from './drum-mix.js?mix=1';
+import { LiveMix, makeMix, analyseParts, partChart } from './drum-mix.js?mix=2';
 import { Stage } from './drum-scene.js';
 
 const $=id=>document.getElementById(id);

@@ -63,6 +63,17 @@ function stems(){
   for(let i=0;i<9;i++)pulse(files[1+i%3],1+i*.5,[680,80,9000][i%3]);
   return files;
 }
+test('alternating instruments share a 120 BPM pulse even though each plays once every 1.5 s',()=>{
+  const song=analyseParts(stems());
+  assert.equal(song.bpm,120);
+  const notes=partChart(song,1);
+  assert.equal(notes.length,9);
+  for(const [i,n] of notes.entries()){
+    assert.ok(Math.abs(n.time-(1+i*.5))<=.005);
+    assert.equal(n.side,i%3);
+    assert.equal(n.period,.5);
+  }
+});
 test('real stem mode: correct track muted, other simultaneous lane and skipped hits preserved',async()=>{
   const files=stems();
   pulse(files[3],1,8000,.12);
