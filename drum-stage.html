@@ -7,7 +7,7 @@
   <title>Drum Stage · Sfida a due · TV Game Night</title>
   <link rel="icon" href="Icone/favicon.svg">
   <link rel="stylesheet" href="cookie-consent.css">
-  <link rel="stylesheet" href="drum-stage.css?duel=1">
+  <link rel="stylesheet" href="drum-stage.css?mix=1">
 </head>
 <body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg">
@@ -34,7 +34,7 @@
 <main>
   <div id="intro">
     <h1>Drum <em>Stage</em></h1>
-    <p id="subtitle">Un Joy-Con a testa, in orizzontale. Premi il tasto quando la nota tocca l’anello.</p>
+    <p id="subtitle">Suonate a tempo con un Joy-Con a testa. Se sbagliate entrambi, il colpo salta.</p>
   </div>
   <section id="stage" aria-label="Sfida a due">
     <div id="versus" aria-hidden="true">VS</div>
@@ -69,7 +69,7 @@
     <div class="levels" role="group" aria-label="Difficoltà">
       <button aria-pressed="false">Facile</button><button aria-pressed="true">Normale</button><button aria-pressed="false">Esperto</button>
     </div>
-    <button id="start" class="primary"><svg><use href="#play"/></svg><span id="action">Sfida</span></button>
+    <button id="start" class="primary"><svg><use href="#play"/></svg><span id="action" aria-live="polite">Sfida</span></button>
   </section>
   <section id="timeline" hidden>
     <b id="playing"></b><progress id="progress" max="1" value="0" aria-label="Avanzamento brano"></progress><span id="time"></span>
@@ -84,8 +84,22 @@
   </form>
   <small id="catalogHint">La ricerca online usa Wikimedia Commons e mostra solo audio CC0. Invii il testo a Wikimedia solo con «Cerca online».</small>
   <button class="soft" id="preferences" hidden>Gestisci contenuti esterni</button>
+  <button class="soft" id="openParts"><svg><use href="#upload"/></svg>Importa tracce separate</button>
   <p id="notice" role="status"></p>
   <div id="tracks"></div>
+</dialog>
+<dialog id="multitrack" aria-labelledby="partsTitle">
+  <button class="close" aria-label="Chiudi">×</button>
+  <h2 id="partsTitle">Tracce separate</h2>
+  <p>Seleziona quattro file audio con lo stesso inizio e la stessa durata. Includi i silenzi iniziali. I file restano sul dispositivo.</p>
+  <form id="partsForm">
+    <label>Base senza batteria<input type="file" accept="audio/*" required></label>
+    <label>Rullante<input type="file" accept="audio/*" required></label>
+    <label>Cassa<input type="file" accept="audio/*" required></label>
+    <label>Piatti e hi-hat<input type="file" accept="audio/*" required></label>
+    <p id="partsStatus" role="status"></p>
+    <button class="primary" type="submit">Usa queste tracce</button>
+  </form>
 </dialog>
 <dialog id="settings" aria-labelledby="devicesTitle">
   <button class="close" aria-label="Chiudi">×</button>
@@ -114,6 +128,8 @@
     <tbody><tr><td>Rullante</td><td>↑</td><td>B</td></tr><tr><td>Cassa</td><td>→</td><td>Y</td></tr><tr><td>Piatto</td><td>↓</td><td>X</td></tr></tbody>
   </table>
   <p>Potete anche usare <b>A S D</b> e <b>J K L</b> o toccare gli strumenti. Per la pausa usate spazio, + o −.</p>
+  <p>La batteria è condivisa. Il primo «Bene» o «Perfetto» fa suonare il colpo una sola volta. Se lo mancate entrambi, prosegue la base. I punteggi restano individuali.</p>
+  <p>Con un file unico la separazione è approssimativa. Per isolare completamente gli strumenti, premi la lente e scegli «Importa tracce separate».</p>
   <p>Perfetto vale 100 punti, Bene 65. Ogni 8 colpi di fila il moltiplicatore sale fino a ×4. Vince chi fa più punti.</p>
   <p>Premi la lente per cercare un brano. Dalla home puoi assegnare l’account a G1 o G2 in «Gestisci Joy-Con» prima della sfida. L’altro gioca come ospite.</p>
   <button class="primary closePanel">Ho capito</button>
@@ -141,6 +157,6 @@
   <button class="soft closePanel">Chiudi</button>
 </dialog>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="drum-game.js?pulse=3"></script>
+<script type="module" src="drum-game.js?mix=1"></script>
 </body>
 </html>

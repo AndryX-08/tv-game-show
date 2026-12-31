@@ -157,3 +157,11 @@ summary{cursor:pointer}
   .pad{padding-bottom:0}#versus{font-size:20px}
 }
 #stage{grid-row:2}
+
+#openParts{margin-top:12px;width:100%;color:var(--gold)}
+#partsForm label{display:grid;grid-template-columns: minmax(8em,1fr) minmax(0,1.6fr);padding:10px 0;border-bottom:1px solid var(--edge)}
+#partsForm input{width:100%;color:var(--muted)}
+#partsForm input::file-selector-button{border:1px solid var(--edge);background:#423768;color:white;padding:8px 10px;border-radius:8px;cursor:pointer}
+#partsForm button{width:100%}
+#partsStatus{color:var(--gold)}
+@media(max-width:500px){#partsForm label{grid-template-columns:1fr}}

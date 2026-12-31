@@ -3,6 +3,7 @@ import { starter, catalog, filterTracks, searchCommons, readTrack } from './drum
 import { probe } from './drum-ir.js';
 import { capturePulse } from './drum-pulse.js?cal=3';
 import { levels, estimateGrid } from './beat-strike/engine.js';
+import { LiveMix, makeMix, analyseParts, partChart } from './drum-mix.js?mix=1';
 import { Stage } from './drum-scene.js';
 
 const $=id=>document.getElementById(id);
@@ -27,7 +28,7 @@ const players=mapping.map(({keys,buttons},side)=>{
   return {stage,miss:i=>stage.flash(i,'Mancato',false),label,connection:el('connection'),
     points:el('points'),score:el('score'),combo:el('combo'),accuracy:el('accuracy')};
 });
-let audio,noise,source,origin,rounds,at=0,mode='menu',level=1,timer;
+let audio,noise,mixer,origin,rounds,at=0,mode='menu',level=1,timer;
 let song={...starter,bpm:120},session,owner=0,loading,search,irAbort;
 let host,consent;
 try{
@@ -52,13 +53,13 @@ function sound(){
   if(audio.state!=='running')return audio.resume();
   return Promise.resolve();
 }
-// Each strike starts locally without waiting for the next rendering frame.
+// Synthesized pad preview only in the menu and controller settings.
 function drum(i){
   if(!audio)return;
   const t=audio.currentTime;
   function envelope(node,volume,seconds){
     const gain=audio.createGain();
-    gain.gain.setValueAtTime(volume*(mode==='play' ? .43 : .72),t);
+    gain.gain.setValueAtTime(volume*.72,t);
     gain.gain.exponentialRampToValueAtTime(.0001,t+seconds);
     node.connect(gain).connect(audio.destination);
   }
@@ -97,24 +98,20 @@ const judged=t=>t-$('offset').valueAsNumber/1000;
 function strike(side,lane){
   if(document.querySelector('dialog[open]') || !['menu','play'].includes(mode))return;
   const player=players[side];
-  const hit=mode==='play'?rounds[side].hit(lane,judged(clock()),player.miss):null;
+  const time=mode==='play'?judged(clock()):0;
+  const hit=mode==='play'?rounds[side].hit(lane,time,player.miss):null;
   if(lane===-1){player.stage.flash(1,'Un tasto solo',false);return;}
-  void sound();drum(lane);
-  player.stage.flash(lane,hit?.label||names[lane],hit?.ok??true);
+  if(mode==='play'){
+    mixer.strike(lane,time,hit);
+    player.stage.flash(lane,hit?.label||'Fuori tempo',!!hit?.ok);
+  }else{
+    void sound();drum(lane);
+    player.stage.flash(lane,names[lane],true);
+  }
 }
-function stop(){
-  if(source){source.stop();source.disconnect();source=null;}
-}
+function stop(){mixer?.stop();}
 function play(from){
-  stop();
-  source=audio.createBufferSource();
-  const gain=audio.createGain();
-  gain.gain.value=.56;
-  source.buffer=song.buffer;
-  source.connect(gain).connect(audio.destination);
-  origin=audio.currentTime+.055-from;
-  if(from<song.buffer.duration)source.start(origin+Math.max(0,from),Math.max(0,from));
-  else{source.disconnect();source=null;}
+  origin=mixer.play(from);
   mode='play';
 }
 function layout(playing){
@@ -129,21 +126,45 @@ function layout(playing){
 }
 function menu(){
   loading?.abort();loading=null;
-  stop();mode='menu';rounds=null;session=null;updateDevices();
+  stop();mixer=null;mode='menu';rounds=null;session=null;updateDevices();
   document.querySelectorAll('dialog[open]').forEach(d=>d.close());
   $('count').textContent='';
   layout(false);
 }
 function busy(value){
   $('start').disabled=$('browse').disabled=$('uploadBtn').disabled=value;
+  for(const button of document.querySelectorAll('.levels button,#connect,#guide,#partsForm input,#partsForm button'))button.disabled=value;
   $('action').textContent=value?'Analisi…':'Sfida';
+}
+async function decode(choice,signal){
+  const bytes=await readTrack(choice,signal);
+  signal.throwIfAborted();
+  const buffer=await audio.decodeAudioData(bytes);
+  signal.throwIfAborted();
+  if(buffer.duration<5 || buffer.duration>600)throw Error('Scegli un brano da 5 secondi a 10 minuti.');
+  if(buffer.numberOfChannels>2)throw Error('Usa un file mono o stereo.');
+  return buffer;
+}
+function chartFor(song,level){
+  if(song.parts)return partChart(song,level);
+  const hits=drumChart(song.buffer,song.grid,level);
+  // Limit each extracted tail to the next attack in the original audio,
+  // even when a simpler level skips that attack.
+  const peaks=song.grid.peaks;
+  let i=0;
+  for(const n of hits){
+    while(i<peaks.length && peaks[i].time<=n.time)i++;
+    n.next=peaks[i]?.time;
+  }
+  return hits;
 }
 async function load(track){
   if(mode!=='menu')return;
   const request=loading=new AbortController();
   request.external=track?.source==='CC0';
   request.fromLibrary=$('library').open;
-  const signal=AbortSignal.any([request.signal,AbortSignal.timeout(35000)]);
+  request.parts=!!track?.files;
+  const signal=AbortSignal.any([request.signal,AbortSignal.timeout(request.parts?120000:60000)]);
   mode='loading';busy(true);
   try{
     await sound();
@@ -151,23 +172,43 @@ async function load(track){
       const choice=track||starter;
       if(choice.source==='CC0' && !externalAllowed())throw Error('Abilita i contenuti esterni per Wikimedia.');
       signal.throwIfAborted();
-      const bytes=await readTrack(choice,signal);
+      let candidate;
+      if(choice.files){
+        const buffers=[];
+        for(const file of choice.files){
+          $('partsStatus').textContent='Analisi traccia '+(buffers.length+1)+' di 4…';
+          const buffer=await decode({file},signal);
+          buffers.push(buffer);
+        }
+        candidate=analyseParts(buffers);
+      }else{
+        const buffer=await decode(choice,signal);
+        const grid=estimateGrid(buffer);
+        candidate={buffer,grid,bpm:grid.bpm};
+      }
       signal.throwIfAborted();
-      const buffer=await audio.decodeAudioData(bytes);
-      signal.throwIfAborted();
-      if(buffer.duration<5 || buffer.duration>600)throw Error('Scegli un brano da 5 secondi a 10 minuti.');
-      const grid=estimateGrid(buffer);
-      if(!drumChart(buffer,grid,level).length)throw Error('Nessun ritmo chiaro. Prova un altro brano.');
-      song={buffer,grid,bpm:grid.bpm,title:choice.title,src:choice.src,source:choice.source};
+      if(!chartFor(candidate,level).length)throw Error('Nessun ritmo chiaro. Prova un altro brano.');
+      song={...candidate,title:choice.title,src:choice.src,source:choice.source};
       $('trackName').textContent=song.title;
-      $('meta').textContent='Cerca brano · '+(song.bpm?Math.round(song.bpm)+' BPM':'Tempo incerto');
+      $('meta').textContent=(song.parts?'4 tracce':'Mix automatico')+' · '+(song.bpm?Math.round(song.bpm)+' BPM':'Tempo incerto');
     }
     if(track || document.hidden || document.querySelector('dialog[open]')){
+      if(request.parts)$('multitrack').close();
       if(track && $('library').open)$('library').close();
       return;
     }
-    const notes=drumChart(song.buffer,song.grid,level);
+    const notes=chartFor(song,level);
     if(!notes.length)throw Error('Scegli un altro livello o brano.');
+    if(song.mixLevel!==level){
+      song.mix=null;song.mixLevel=null;
+      const prepared=await makeMix(audio,song,notes,signal,ratio=>{
+        $('action').textContent='Mix '+Math.round(ratio*100)+'%';
+      });
+      signal.throwIfAborted();
+      song.mix=prepared;song.mixLevel=level;
+    }
+    if(document.hidden || document.querySelector('dialog[open]'))return;
+    mixer=new LiveMix(audio,song.mix);
     rounds=duel(notes,level);
     owner=Number($('owner').value);
     session=host?.start();
@@ -179,7 +220,8 @@ async function load(track){
     if(rounds){stop();rounds=null;session=null;layout(false);}
     const msg=e.name==='Error'?e.message:e.name==='TimeoutError'?'Tempo scaduto. Riprova.':
       'Impossibile leggere il brano. Scegline un altro o carica un MP3.';
-    if($('library').open)$('notice').textContent=msg;
+    if($('multitrack').open)$('partsStatus').textContent=msg;
+    else if($('library').open)$('notice').textContent=msg;
     else toast(msg);
   }finally{
     if(loading===request){
@@ -258,6 +300,7 @@ function render(){
 const items=catalog(host?.tracks?.());
 const externalAllowed=()=>!consent || consent.allows('external');
 function setLibraryBusy(value){
+  $('openParts').disabled=value;
   $('query').disabled=value;
   $('finder').querySelector('button').disabled=value || !!search;
   $('tracks').querySelectorAll('button').forEach(button=>button.disabled=value);
@@ -294,6 +337,23 @@ function filter(){
 $('query').oninput=filter;
 $('browse').onclick=()=>{
   filter();$('library').showModal();$('query').select();
+};
+$('openParts').onclick=()=>{
+  search?.abort();search=null;setLibraryBusy(false);
+  $('partsStatus').textContent='';
+  $('multitrack').showModal();
+};
+$('partsForm').onsubmit=e=>{
+  e.preventDefault();
+  const files=Array.from($('partsForm').querySelectorAll('input'),input=>input.files[0]);
+  if(new Set(files.map(f=>[f.name,f.lastModified,f.size].join('/'))).size!==4){
+    $('partsStatus').textContent='Seleziona quattro file diversi.';return;
+  }
+  void load({files,source:'Tracce',title:files[0].name.replace(/\.[^.]+$/,'')});
+};
+$('multitrack').onclose=()=>{
+  if(loading?.parts){loading.abort();loading=null;mode='menu';busy(false);}
+  $('partsForm').reset();$('partsStatus').textContent='';
 };
 $('preferences').onclick=()=>consent?.open();
 $('finder').onsubmit=async e=>{
