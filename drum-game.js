@@ -1,7 +1,7 @@
 import { DrumControllers, drumChart, duel, winner, mapping, keyboard } from './drum-engine.js?duel=1';
 import { starter, catalog, filterTracks, searchCommons, readTrack } from './drum-library.js?duel=1';
 import { probe } from './drum-ir.js';
-import { capturePulse } from './drum-pulse.js';
+import { capturePulse } from './drum-pulse.js?cal=2';
 import { levels, estimateGrid } from './beat-strike/engine.js';
 import { Stage } from './drum-scene.js';
 
@@ -383,6 +383,7 @@ function openPulse(){
   if(irAbort || !['menu','result'].includes(mode))return;
   pulseConsent.checked=false;
   $('pulseStatus').textContent='';
+  $('pulseQuality').textContent='';
   $('pulseProgress').hidden=true;
   pulseButtons();
   pulsePanel.showModal();
@@ -392,7 +393,7 @@ pulseConsent.onchange=pulseButtons;
 $('pulseStop').onclick=()=>irAbort?.abort();
 pulsePanel.onclose=()=>{
   irAbort?.abort();pulseConsent.checked=false;
-  $('pulseStatus').textContent='';$('pulseProgress').hidden=true;
+  $('pulseStatus').textContent='';$('pulseQuality').textContent='';$('pulseProgress').hidden=true;
 };
 $('pulseStart').onclick=async()=>{
   if(irAbort || !pulseConsent.checked || !controllers.hid || !['menu','result'].includes(mode))return;
@@ -400,7 +401,7 @@ $('pulseStart').onclick=async()=>{
   const attached=controllers.hands[1]?.device;
   updateDevices();pulseButtons();
   status.textContent='Seleziona il Joy-Con destro…';
-  bar.value=0;bar.hidden=false;
+  bar.value=0;bar.hidden=false;$('pulseQuality').textContent='';
   try{
     const device=attached || (await controllers.hid.requestDevice({filters:[{vendorId:0x057e,productId:0x2007}]}))[0];
     abort.signal.throwIfAborted();
@@ -409,9 +410,17 @@ $('pulseStart').onclick=async()=>{
     const result=await capturePulse(device,abort.signal,p=>{
       if(!pulsePanel.open || abort.signal.aborted)return;
       if(p.stage==='init'){status.textContent='Attivazione fotocamera IR…';return;}
+      const detail=p.light===null?'Attendo fotogrammi IR…':
+        'Luminosità '+Math.round(p.light)+'/255 · scuro '+Math.round(p.dark*100)+'% · saturo '+Math.round(p.bright*100)+'%';
+      $('pulseQuality').textContent=detail+' · esposizione '+p.exposure+' µs'+
+        (p.region?' · '+p.region+' zone utili':'');
+      if(p.stage==='calibrate'){
+        status.textContent='Calibrazione automatica ('+p.attempt+'/6) · '+p.count+' fotogrammi. Tieni il dito fermo.';
+        return;
+      }
       bar.value=26-p.seconds;
       status.textContent=p.seconds+' s · '+p.count+' fotogrammi completi · '+p.fps.toFixed(1)+' fps. '+
-        (p.light===null?'Attendo immagini…':p.clipped || p.light<8 || p.light>245?'Luce insufficiente o eccessiva: riposiziona delicatamente il dito.':'Mantieni il dito fermo.');
+        (p.light===null?'Attendo immagini…':p.clipped?'Luce insufficiente o eccessiva: mantieni la posizione; se fallisce riprova.':'Mantieni il dito fermo.');
     });
     if(!pulsePanel.open || abort.signal.aborted)return;
     bar.value=26;

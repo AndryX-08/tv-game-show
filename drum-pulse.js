@@ -22,7 +22,8 @@ export function packet(id,seq,payload){
   return b;
 }
 export class Frames {
-  constructor(){this.next=0;this.pixels=new Uint8Array(1200);this.previous=-1;}
+  constructor(){this.pixels=new Uint8Array(1200);this.reset();}
+  reset(){this.next=0;this.previous=-1;this.pixels.fill(0);}
   add(reportId,data,t){
     if(reportId!==0x31 || data.byteLength<358 || data.getUint8(48)!==3)return null;
     const frag=data.getUint8(51);
@@ -35,14 +36,52 @@ export class Frames {
     this.next++;
     if(frag!==3)return {frag};
     this.next=0;
-    // Whole-frame intensity and clipping; immediately clear pixel bytes.
-    let sum=0,dark=0,bright=0;
-    for(const v of this.pixels){sum+=v;dark+=v<5;bright+=v>250;}
+    const sample=frameStats(this.pixels,t);
     this.pixels.fill(0);
-    return {frag,sample:{t,value:sum/1200,dark:dark/1200,bright:bright/1200}};
+    return {frag,sample};
   }
 }
+// 30x40 pixels: 12 fixed 10x10 regions. Dark surroundings must not
+// invalidate the usable reflection; no pixel arrays leave this function.
+export function frameStats(pixels,t){
+  const blocks=Array.from({length:12},()=>({value:0,dark:0,bright:0}));
+  for(let i=0;i<1200;i++){
+    const v=pixels[i],b=blocks[Math.floor(i/300)*3+Math.floor(i%30/10)];
+    b.value+=v/100;b.dark+=(v<5)/100;b.bright+=(v>250)/100;
+  }
+  return {t,...combine(blocks),blocks};
+}
 const mean=v=>v.reduce((a,b)=>a+b,0)/v.length;
+const combine=blocks=>Object.fromEntries(['value','dark','bright'].map(k=>[k,mean(blocks.map(b=>b[k]))]));
+// Choose only blocks with usable light consistently over the calibration
+// window. The selection is frozen during recording, not adjusted per frame.
+export function chooseRegion(frames){
+  if(frames.length<8)return [];
+  const candidates=[];
+  for(let i=0;i<12;i++){
+    const b=frames.map(s=>s.blocks[i]),m=combine(b);
+    const good=b.filter(x=>x.value>=15 && x.value<=238 && x.dark<.25 && x.bright<.25).length/b.length;
+    const spread=Math.max(...b.map(x=>x.value))-Math.min(...b.map(x=>x.value));
+    if(good>=.85 && spread<Math.max(9,m.value*.15))
+      candidates.push({i,score:Math.abs(m.value-110)/150+m.dark+m.bright+spread/100});
+  }
+  candidates.sort((a,b)=>a.score-b.score);
+  return candidates.length>=2?candidates.slice(0,6).map(x=>x.i):[];
+}
+export function regionSample(s,region){
+  return {t:s.t,...combine(region.map(i=>s.blocks[i]))};
+}
+// Bounded, programmable exposure, with alternate directions when
+// the image has both black and white areas. Maximum 600 microseconds.
+export const exposures=[35,80,150,300,450,600];
+export function exposureOrder(frames,current,used){
+  const avg=combine(frames);
+  const darker=avg.bright>avg.dark || avg.value>125;
+  return exposures.filter(x=>!used.has(x)).sort((a,b)=>{
+    const score=x=>Math.abs(Math.log(x/current))+((darker?x>current:x<current)?1.5:0);
+    return score(a)-score(b);
+  });
+}
 const reject=reason=>({ok:false,reason});
 // Work with timestamped, interpolated samples; remove slow baseline drift.
 // Two independent time windows must agree, with a coherent periodic component.
@@ -96,6 +135,7 @@ export async function capturePulse(device,signal,progress=()=>{}){
   let seq=0,mode=null,waiting=null,stream=false,writing=false,pending=null,fault=null,last=0;
   const frames=new Frames(),samples=[];
   let started=0,opened=false;
+  let phase="calibrate",region=[],recent=[],latest=null,received=0;
   async function send(id,...payload){
     let timer;
     try{
@@ -127,7 +167,14 @@ export async function capturePulse(device,signal,progress=()=>{}){
     const part=frames.add(reportId,data,now);
     if(part){
       last=part.frag;
-      if(part.sample && now-started>=2)samples.push(part.sample);
+      if(part.sample){
+        latest=part.sample;received++;
+        if(phase==='calibrate'){
+          recent.push(part.sample);if(recent.length>24)recent.shift();
+        }else if(phase==='measure' && now-started>=1){
+          samples.push(regionSample(part.sample,region));
+        }
+      }
       void ack(last);
     }else if(type===0xff || type===0)void ack(last);
   };
@@ -167,30 +214,69 @@ export async function capturePulse(device,signal,progress=()=>{}){
     await command([0x21,0x21,0,5],config(1));
     await poll(5);
     await command([0x21,0x23,1,7,3,0,5,0,0x18],config(0x0b));
-    // 30x40, fixed 300us exposure / gain 2, near-field LED group at
-    // modest intensity; no adaptive exposure during the sample interval.
+    // 30x40, initial exposure 300us, gain 2, modest near-group
+    // illumination. Register changes are allowed only before the measurement.
     await command(regs(0,0x2e,0x69,1,0x30,0x90,1,0x31,0x24,1,0x32,0,
       0,0x10,0x10,1,0x2e,0x20,1,0x2f,0,0,0x0e,0,1,0x43,0xc8),config(0x13,0x23));
     await command(regs(0,0x11,4,0,0x12,4,0,0x2d,0,1,0x67,0,1,0x68,0x23,
       1,0x69,0x44,0,4,0x2d,0,7,1),config(0x13,0x23));
-    started=performance.now()/1000;stream=true;
-    void ack(0);
+    async function setExposure(us){
+      stream=false;pending=null;
+      for(let i=0;i<10 && writing;i++)await delay(80);
+      if(writing || fault)throw fault||Error('Canale immagini occupato.');
+      const ticks=Math.round(us*31.2);
+      await command(regs(1,0x30,ticks&255,1,0x31,ticks>>8,0,7,1),config(0x13,0x23));
+      frames.reset();recent=[];latest=null;last=0;
+      stream=true;void ack(0);
+    }
+    const used=new Set();
+    let exposure=300;
+    stream=true;void ack(0);
+    // Each exposure is given a real settling interval; select a stable region
+    // only after multiple complete frames. Never use calibration samples for BPM.
+    for(let attempt=0;attempt<exposures.length;attempt++){
+      used.add(exposure);
+      const begin=performance.now()/1000;
+      while(performance.now()/1000-begin<3.2){
+        signal.throwIfAborted();if(fault)throw fault;
+        const elapsed=performance.now()/1000-begin;
+        if(elapsed<.6)recent=[];
+        const s=latest;
+        progress({stage:'calibrate',attempt:attempt+1,exposure,count:received,
+          light:s?.value??null,dark:s?.dark??null,bright:s?.bright??null});
+        await delay(200);
+      }
+      if(!recent.length)throw Error('Nessuna immagine IR completa ricevuta.');
+      region=chooseRegion(recent);
+      if(region.length)break;
+      const next=exposureOrder(recent,exposure,used)[0];
+      if(next===undefined)break;
+      exposure=next;
+      await setExposure(exposure);
+    }
+    if(!region.length){
+      const s=latest;
+      return reject('Calibrazione IR non riuscita. '+(s?'Luminosità '+s.value.toFixed(0)+'/255, scuro '+Math.round(s.dark*100)+'%, saturo '+Math.round(s.bright*100)+'%. ':'')+
+        'Sposta il dito di pochi millimetri davanti alla finestrella IR e riprova.');
+    }
+    // Same exposure and same spatial region for the entire recording.
+    phase='measure';recent=[];started=performance.now()/1000;
     while(performance.now()/1000-started<26){
-      signal.throwIfAborted();
-      if(fault)throw fault;
+      signal.throwIfAborted();if(fault)throw fault;
       const elapsed=performance.now()/1000-started;
-      if(elapsed>6 && !samples.length)throw Error('Nessuna immagine IR completa ricevuta.');
+      if(elapsed>6 && !samples.length)throw Error('Nessuna immagine IR completa ricevuta durante la misura.');
       const s=samples.at(-1);
       progress({stage:'capture',seconds:Math.max(0,Math.ceil(26-elapsed)),count:samples.length,
-        fps:samples.length/Math.max(1,elapsed-2),
-        light:s?s.value:null,clipped:s && (s.bright>.35 || s.dark>.65)});
+        fps:samples.length/Math.max(1,elapsed-1),exposure,region:region.length,
+        light:s?.value??null,dark:s?.dark??null,bright:s?.bright??null,
+        clipped:s && (s.value<8 || s.value>245 || s.bright>.35 || s.dark>.65)});
       await delay(200);
     }
     signal.throwIfAborted();
     return estimatePulse(samples);
   }finally{
     stream=false;pending=null;
-    samples.length=0;frames.pixels.fill(0);
+    samples.length=0;recent=[];latest=null;region=[];frames.reset();
     if(opened){
       device.removeEventListener('inputreport',input);
       for(let i=0;i<8 && writing;i++)await delay(100);
