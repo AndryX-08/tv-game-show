@@ -101,6 +101,7 @@
   <details><summary>Diagnostica IR · solo Joy-Con R</summary>
     <p>Prima di collegare R puoi verificare se risponde in modalità IR. Il test non acquisisce immagini.</p>
     <button class="soft" id="irTest">Verifica IR</button><p role="status" id="irResult"></p>
+    <button class="soft" id="pulseTest">Misura battito · sperimentale</button>
   </details>
   <button class="primary closePanel">Fatto</button>
 </dialog>
@@ -124,9 +125,21 @@
 <dialog id="result" aria-labelledby="finishTitle">
   <h2 id="finishTitle">Fine sfida</h2>
   <div id="totals"></div><p id="saved" role="status"></p>
-  <button class="soft" id="retry" hidden>Riprova il salvataggio</button><button class="primary" id="again">Rivincita</button><button class="soft menu">Torna al menu</button>
+  <button class="soft" id="pulseFinish">Misura battito · facoltativo</button><button class="soft" id="retry" hidden>Riprova il salvataggio</button><button class="primary" id="again">Rivincita</button><button class="soft menu">Torna al menu</button>
+</dialog>
+<dialog id="pulsePanel" aria-labelledby="pulseTitle">
+  <button class="close" aria-label="Chiudi">×</button>
+  <h2 id="pulseTitle">Battito cardiaco</h2>
+  <p>Esperimento con la fotocamera IR del Joy-Con destro. È una stima non medica, non validata. Tieni il controller fermo, appoggia delicatamente il polpastrello davanti alla finestrella IR e non puntarla verso gli occhi.</p>
+  <p>La misura dura circa 26 secondi. Il Joy-Con R viene scollegato dal gioco durante il test. Le immagini e il risultato restano in memoria temporanea: non vengono inviati né salvati.</p>
+  <label><input type="checkbox" id="pulseConsent"> Acconsento alla rilevazione facoltativa del mio battito.</label>
+  <button class="primary" id="pulseStart" disabled>Inizia misura</button>
+  <button class="soft" id="pulseStop" hidden>Interrompi</button>
+  <progress id="pulseProgress" max="26" value="0" aria-label="Avanzamento misura" hidden></progress>
+  <p id="pulseStatus" role="status" aria-live="polite"></p>
+  <button class="soft closePanel">Chiudi</button>
 </dialog>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="drum-game.js?duel=1"></script>
+<script type="module" src="drum-game.js?pulse=1"></script>
 </body>
 </html>

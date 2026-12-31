@@ -1,6 +1,7 @@
 import { DrumControllers, drumChart, duel, winner, mapping, keyboard } from './drum-engine.js?duel=1';
 import { starter, catalog, filterTracks, searchCommons, readTrack } from './drum-library.js?duel=1';
 import { probe } from './drum-ir.js';
+import { capturePulse } from './drum-pulse.js';
 import { levels, estimateGrid } from './beat-strike/engine.js';
 import { Stage } from './drum-scene.js';
 
@@ -128,7 +129,7 @@ function layout(playing){
 }
 function menu(){
   loading?.abort();loading=null;
-  stop();mode='menu';rounds=null;session=null;
+  stop();mode='menu';rounds=null;session=null;updateDevices();
   document.querySelectorAll('dialog[open]').forEach(d=>d.close());
   $('count').textContent='';
   layout(false);
@@ -217,7 +218,7 @@ async function save(){
   $('retry').hidden=state!=='failed';
 }
 function finish(){
-  stop();mode='result';
+  stop();mode='result';updateDevices();
   const best=winner(rounds);
   $('finishTitle').textContent=best===null?'Pareggio!':'Vince G'+(best+1)+'!';
   $('totals').replaceChildren(...rounds.map((r,i)=>{
@@ -347,6 +348,7 @@ const controllers=new DrumControllers({
     if(!$('settings').open && !$('breakPanel').open)toast(msg);
   },
   hit:(side,lane)=>{
+    if($('pulsePanel').open)return;
     if($('settings').open){
       if(lane===-1){devices[side].status.textContent='Prova un tasto alla volta';return;}
       drum(lane);
@@ -371,6 +373,57 @@ $('irTest').onclick=async()=>{
   }catch{out.textContent='Test interrotto o non supportato. Se R non risponde, riconnettilo via Bluetooth.';}
   finally{irAbort=null;updateDevices();}
 };
+const pulsePanel=$('pulsePanel'), pulseConsent=$('pulseConsent');
+function pulseButtons(){
+  $('pulseStart').disabled=!!irAbort || !pulseConsent.checked || !controllers.hid;
+  $('pulseStop').hidden=!irAbort;
+  pulseConsent.disabled=!!irAbort;
+}
+function openPulse(){
+  if(irAbort || !['menu','result'].includes(mode))return;
+  pulseConsent.checked=false;
+  $('pulseStatus').textContent='';
+  $('pulseProgress').hidden=true;
+  pulseButtons();
+  pulsePanel.showModal();
+}
+$('pulseTest').onclick=$('pulseFinish').onclick=openPulse;
+pulseConsent.onchange=pulseButtons;
+$('pulseStop').onclick=()=>irAbort?.abort();
+pulsePanel.onclose=()=>{
+  irAbort?.abort();pulseConsent.checked=false;
+  $('pulseStatus').textContent='';$('pulseProgress').hidden=true;
+};
+$('pulseStart').onclick=async()=>{
+  if(irAbort || !pulseConsent.checked || !controllers.hid || !['menu','result'].includes(mode))return;
+  const abort=irAbort=new AbortController(),status=$('pulseStatus'),bar=$('pulseProgress');
+  const attached=controllers.hands[1]?.device;
+  updateDevices();pulseButtons();
+  status.textContent='Seleziona il Joy-Con destro…';
+  bar.value=0;bar.hidden=false;
+  try{
+    const device=attached || (await controllers.hid.requestDevice({filters:[{vendorId:0x057e,productId:0x2007}]}))[0];
+    abort.signal.throwIfAborted();
+    if(!device)throw Error('Nessun Joy-Con selezionato.');
+    if(attached)await controllers.drop(1);
+    const result=await capturePulse(device,abort.signal,p=>{
+      if(!pulsePanel.open || abort.signal.aborted)return;
+      if(p.stage==='init'){status.textContent='Attivazione fotocamera IR…';return;}
+      bar.value=26-p.seconds;
+      status.textContent=p.seconds+' s · '+p.count+' fotogrammi completi · '+p.fps.toFixed(1)+' fps. '+
+        (p.light===null?'Attendo immagini…':p.clipped || p.light<8 || p.light>245?'Luce insufficiente o eccessiva: riposiziona delicatamente il dito.':'Mantieni il dito fermo.');
+    });
+    if(!pulsePanel.open || abort.signal.aborted)return;
+    bar.value=26;
+    status.textContent=(result.ok?'Stima sperimentale: '+result.bpm+' BPM.':result.reason)+
+      ' Nessun dato salvato. Ricollega R da «Gestisci Joy-Con» per giocare.';
+  }catch(e){
+    if(pulsePanel.open)status.textContent=abort.signal.aborted?'Misura interrotta.':
+      (e.message || 'Misura non disponibile.')+' Nessun BPM calcolato. Ricollega R se necessario.';
+  }finally{
+    irAbort=null;updateDevices();pulseButtons();
+  }
+};
 const devices=players.map(({label},side)=>{
   const article=document.createElement('article');
   article.innerHTML='<div><b>'+label+'</b><small></small></div><button class="soft">Collega</button>';
@@ -386,6 +439,7 @@ const devices=players.map(({label},side)=>{
 function updateDevices(){
   const hands=controllers.hands;
   $('pairCount').textContent='Joy-Con '+hands.filter(h=>h?.ready).length+'/2';
+  $('pulseTest').disabled=$('pulseFinish').disabled=!controllers.hid || controllers.pending || controllers.closing.has(1) || !!irAbort || !['menu','result'].includes(mode);
   $('irTest').disabled=!controllers.hid || !!hands[1] || controllers.pending || controllers.closing.has(1) || !!irAbort;
   for(const [side,{connect,status}] of devices.entries()){
     const h=hands[side];
@@ -440,7 +494,7 @@ window.addEventListener('keydown',e=>{
   if(mode==='play' && ['Space','Escape'].includes(e.code)){e.preventDefault();pause();}
 });
 window.addEventListener('blur',()=>pause());
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){irAbort?.abort();pause();}});
 window.addEventListener('pagehide',()=>{
   if(consent)parent.removeEventListener('tvgn:consentchange',consentChanged);
   irAbort?.abort();search?.abort();loading?.abort();stop();void controllers.close();void audio?.close();
