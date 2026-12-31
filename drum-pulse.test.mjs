@@ -103,3 +103,84 @@ test('selected region remains usable when dark background would reject whole ima
   assert.equal(r.ok,true,JSON.stringify(r));
   assert.ok(Math.abs(r.bpm-82)<=2);
 });
+
+// Exercise the entire transport/calibration state machine on timestamped
+// test frames, including a firmware that stalls when updating exposure.
+function fakeCamera(stallOnLive){
+  let t=0,mode=0,fragmentNo=0,waitingFrag=null,stream=false,stalled=false,exposure=300;
+  let listener,liveWrites=0,starts=0,statusDuringStream=0,off=0;
+  const event=(id,bytes)=>listener?.({reportId:id,data:new DataView(bytes.buffer)});
+  const device={vendorId:0x057e,productId:0x2007,opened:false,
+    async open(){this.opened=true;},
+    async close(){this.opened=false;},
+    addEventListener(_,fn){listener=fn;},
+    removeEventListener(){listener=null;},
+    async sendReport(id,b){
+      const p=b.slice(9);
+      if(id===1){
+        const d=new Uint8Array(48);d[12]=128;d[13]=p[0];
+        if(p[0]===0x22){
+          if(p[1]===0){off++;mode=0;stream=false;stalled=false;waitingFrag=null;fragmentNo=0;}
+          else mode=1;
+        }
+        if(p[0]===0x21){
+          if(p[1]===0x21){mode=5;d[14]=1;}
+          if(p[1]===0x23 && p[2]===1){d[14]=0x0b;}
+          if(p[1]===0x23 && p[2]===4){
+            d[14]=0x23;
+            let l,h;
+            for(let i=0;i<p[3];i++){
+              const [bank,reg,val]=p.slice(4+3*i,7+3*i);
+              if(bank===1 && reg===0x30)l=val;
+              if(bank===1 && reg===0x31)h=val;
+            }
+            if(l!==undefined && h!==undefined){
+              exposure=Math.round((l+h*256)/31.2);
+              if(p[3]===3){
+                liveWrites++;
+                if(stallOnLive)stalled=true;
+              }
+            }
+            if(p[3]===8){starts++;stream=true;fragmentNo=0;waitingFrag=null;}
+          }
+        }
+        event(0x21,d);
+      }else if(id===0x11){
+        if(p[0]===1){
+          const d=new Uint8Array(361);d[48]=1;d[55]=mode;event(0x31,d);
+        }else if(p[0]===3 && p[1]===2){
+          // A status request during live exposure would halt the stream.
+          if(liveWrites && stream && starts===1){statusDuringStream++;stalled=true;}
+        }else if(p[0]===3 && p[1]===0 && waitingFrag===p[4]){
+          waitingFrag=null;
+          fragmentNo=(fragmentNo+1)%4;
+        }
+      }
+    }};
+  const clock={now:()=>t,async sleep(ms){
+    const steps=Math.max(1,Math.round(ms/17));
+    for(let i=0;i<steps;i++){
+      t+=ms/1000/steps;
+      if(stream && !stalled){
+        const n=fragmentNo,b=new Uint8Array(361);b[48]=3;b[51]=n;
+        const v=exposure===300?255:105+.95*Math.sin(2*Math.PI*1.35*t);
+        for(let j=0;j<300;j++)b[58+j]=Math.floor(v)+(j%100<Math.round(v%1*100)?1:0);
+        waitingFrag=n;event(0x31,b);
+      }
+      await new Promise(resolve=>setImmediate(resolve));
+    }
+  }};
+  return {device,clock,stats:()=>({starts,liveWrites,statusDuringStream,off})};
+}
+for(const stall of [false,true])test('live exposure '+(stall?'recovers from stalled firmware':'keeps fragment ACKs running'),async()=>{
+  const {device,clock,stats}=fakeCamera(stall);
+  const seen=[];
+  const result=await capturePulse(device,new AbortController().signal,p=>seen.push(p),clock);
+  assert.equal(result.ok,true,JSON.stringify(result));assert.ok(Math.abs(result.bpm-81)<=3);
+  assert.equal(stats().liveWrites,1);
+  assert.equal(stats().statusDuringStream,0);
+  assert.equal(stats().starts,stall?2:1);
+  assert.equal(seen.some(p=>p.recovering===true),stall);
+  assert.ok(seen.some(p=>p.stage==='capture' && p.exposure===150));
+  assert.equal(device.opened,false);
+});

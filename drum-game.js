@@ -1,7 +1,7 @@
 import { DrumControllers, drumChart, duel, winner, mapping, keyboard } from './drum-engine.js?duel=1';
 import { starter, catalog, filterTracks, searchCommons, readTrack } from './drum-library.js?duel=1';
 import { probe } from './drum-ir.js';
-import { capturePulse } from './drum-pulse.js?cal=2';
+import { capturePulse } from './drum-pulse.js?cal=3';
 import { levels, estimateGrid } from './beat-strike/engine.js';
 import { Stage } from './drum-scene.js';
 
@@ -415,7 +415,7 @@ $('pulseStart').onclick=async()=>{
       $('pulseQuality').textContent=detail+' · esposizione '+p.exposure+' µs'+
         (p.region?' · '+p.region+' zone utili':'');
       if(p.stage==='calibrate'){
-        status.textContent='Calibrazione automatica ('+p.attempt+'/6) · '+p.count+' fotogrammi. Tieni il dito fermo.';
+        status.textContent=(p.recovering?'Ripristino flusso IR · ':'Calibrazione automatica ')+ '('+p.attempt+'/6) · '+p.count+' fotogrammi. Tieni il dito fermo.';
         return;
       }
       bar.value=26-p.seconds;

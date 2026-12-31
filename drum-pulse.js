@@ -130,19 +130,27 @@ export function estimatePulse(samples){
   return {ok:true,bpm:Math.round(all*60)};
 }
 
-export async function capturePulse(device,signal,progress=()=>{}){
+export async function capturePulse(device,signal,progress=()=>{},clock={}){
+  const now=clock.now||(()=>performance.now()/1000),sleep=clock.sleep||delay;
   if(device.vendorId!==0x057e || device.productId!==0x2007 || device.opened)throw Error('Serve un Joy-Con R libero.');
   let seq=0,mode=null,waiting=null,stream=false,writing=false,pending=null,fault=null,last=0;
   const frames=new Frames(),samples=[];
   let started=0,opened=false;
   let phase="calibrate",region=[],recent=[],latest=null,received=0;
-  async function send(id,...payload){
-    let timer;
-    try{
-      await Promise.race([device.sendReport(id,packet(id,seq++,payload)),new Promise((_,reject)=>{
-        timer=setTimeout(()=>reject(Error('Timeout Bluetooth')),750);
-      })]);
-    }finally{clearTimeout(timer);}
+  // Both image acknowledgements and register commands share the same HID
+  // output channel. Serialize writes so live exposure cannot overtake an ACK.
+  let output=Promise.resolve();
+  function send(id,...payload){
+    const task=output.then(async()=>{
+      let timer;
+      try{
+        await Promise.race([device.sendReport(id,packet(id,seq++,payload)),new Promise((_,reject)=>{
+          timer=setTimeout(()=>reject(Error('Timeout Bluetooth')),750);
+        })]);
+      }finally{clearTimeout(timer);}
+    });
+    output=task.catch(()=>{});
+    return task;
   }
   async function ack(frag){
     pending=frag;
@@ -163,15 +171,15 @@ export async function capturePulse(device,signal,progress=()=>{}){
     const type=bytes(data,48);
     if(type===1)mode=bytes(data,55);
     if(!stream)return;
-    const now=performance.now()/1000;
-    const part=frames.add(reportId,data,now);
+    const time=now();
+    const part=frames.add(reportId,data,time);
     if(part){
       last=part.frag;
       if(part.sample){
         latest=part.sample;received++;
         if(phase==='calibrate'){
           recent.push(part.sample);if(recent.length>24)recent.shift();
-        }else if(phase==='measure' && now-started>=1){
+        }else if(phase==='measure' && time-started>=1){
           samples.push(regionSample(part.sample,region));
         }
       }
@@ -184,10 +192,10 @@ export async function capturePulse(device,signal,progress=()=>{}){
       waiting={match,done:false};
       await send(1,...payload);
       if(payload[0]===0x21 && payload[1]===0x23 && payload[2]===4){
-        await delay(35);
+        await sleep(35);
         await send(0x11,3,2);
       }
-      for(let j=0;j<20 && !waiting.done;j++){signal.throwIfAborted();await delay(35);}
+      for(let j=0;j<20 && !waiting.done;j++){signal.throwIfAborted();await sleep(35);}
       if(waiting.done){waiting=null;return;}
     }
     waiting=null;throw Error('Il Joy-Con non conferma il comando IR.');
@@ -197,7 +205,7 @@ export async function capturePulse(device,signal,progress=()=>{}){
   async function poll(target){
     for(let i=0;i<25;i++){
       signal.throwIfAborted();if(mode===target)return;
-      await send(0x11,1);await delay(100);
+      await send(0x11,1);await sleep(100);
     }
     throw Error('Modalità IR non confermata.');
   }
@@ -208,45 +216,70 @@ export async function capturePulse(device,signal,progress=()=>{}){
     device.addEventListener('inputreport',input);
     progress({stage:'init'});
     await command([0x48,0],sub(0x48)); // explicitly disable rumble
-    await command([3,0x31],sub(3));
-    await command([0x22,1],sub(0x22));
-    await poll(1);
-    await command([0x21,0x21,0,5],config(1));
-    await poll(5);
-    await command([0x21,0x23,1,7,3,0,5,0,0x18],config(0x0b));
-    // 30x40, initial exposure 300us, gain 2, modest near-group
-    // illumination. Register changes are allowed only before the measurement.
-    await command(regs(0,0x2e,0x69,1,0x30,0x90,1,0x31,0x24,1,0x32,0,
-      0,0x10,0x10,1,0x2e,0x20,1,0x2f,0,0,0x0e,0,1,0x43,0xc8),config(0x13,0x23));
-    await command(regs(0,0x11,4,0,0x12,4,0,0x2d,0,1,0x67,0,1,0x68,0x23,
-      1,0x69,0x44,0,4,0x2d,0,7,1),config(0x13,0x23));
-    async function setExposure(us){
-      stream=false;pending=null;
-      for(let i=0;i<10 && writing;i++)await delay(80);
-      if(writing || fault)throw fault||Error('Canale immagini occupato.');
+    async function configure(us){
+      // Initial setup or a full, bounded restart after a stalled transfer.
+      mode=null;frames.reset();recent=[];latest=null;last=0;
+      await command([3,0x31],sub(3));
+      await command([0x22,1],sub(0x22));
+      await poll(1);
+      await command([0x21,0x21,0,5],config(1));
+      await poll(5);
+      await command([0x21,0x23,1,7,3,0,5,0,0x18],config(0x0b));
       const ticks=Math.round(us*31.2);
-      await command(regs(1,0x30,ticks&255,1,0x31,ticks>>8,0,7,1),config(0x13,0x23));
-      frames.reset();recent=[];latest=null;last=0;
+      await command(regs(0,0x2e,0x69,1,0x30,ticks&255,1,0x31,ticks>>8,1,0x32,0,
+        0,0x10,0x10,1,0x2e,0x20,1,0x2f,0,0,0x0e,0,1,0x43,0xc8),config(0x13,0x23));
+      await command(regs(0,0x11,4,0,0x12,4,0,0x2d,0,1,0x67,0,1,0x68,0x23,
+        1,0x69,0x44,0,4,0x2d,0,7,1),config(0x13,0x23));
+      phase='calibrate';
       stream=true;void ack(0);
+    }
+    async function restart(us){
+      stream=false;pending=null;
+      for(let i=0;i<10 && writing;i++)await sleep(80);
+      if(writing || fault)throw fault||Error('Canale immagini occupato.');
+      await command([0x22,0],sub(0x22));
+      await sleep(180);
+      await configure(us);
+    }
+    async function setExposure(us){
+      // Live auto-exposure uses only the register write, not the IR mode
+      // status request (0x11 03 02). Keep acknowledging the actual fragment
+      // number; resetting ACK to zero stalls some firmware on fragments 1–3.
+      phase='settle';recent=[];latest=null;
+      const ticks=Math.round(us*31.2);
+      await send(1,...regs(1,0x30,ticks&255,1,0x31,ticks>>8,0,7,1));
+      await sleep(650);
+      signal.throwIfAborted();if(fault)throw fault;
+      phase='calibrate';recent=[];
     }
     const used=new Set();
     let exposure=300;
-    stream=true;void ack(0);
+    await configure(exposure);
     // Each exposure is given a real settling interval; select a stable region
     // only after multiple complete frames. Never use calibration samples for BPM.
     for(let attempt=0;attempt<exposures.length;attempt++){
       used.add(exposure);
-      const begin=performance.now()/1000;
-      while(performance.now()/1000-begin<3.2){
-        signal.throwIfAborted();if(fault)throw fault;
-        const elapsed=performance.now()/1000-begin;
-        if(elapsed<.6)recent=[];
-        const s=latest;
-        progress({stage:'calibrate',attempt:attempt+1,exposure,count:received,
-          light:s?.value??null,dark:s?.dark??null,bright:s?.bright??null});
-        await delay(200);
+      async function collect(recovering=false){
+        const begin=now();
+        while(now()-begin<3.6){
+          signal.throwIfAborted();if(fault)throw fault;
+          const elapsed=now()-begin;
+          if(elapsed<.6)recent=[];
+          const s=latest;
+          progress({stage:'calibrate',attempt:attempt+1,exposure,count:received,recovering,
+            light:s?.value??null,dark:s?.dark??null,bright:s?.bright??null});
+          // Re-send the current acknowledgement only if the camera is silent.
+          if(elapsed>1 && (!s || now()-s.t>.4))void ack(last);
+          await sleep(200);
+        }
       }
-      if(!recent.length)throw Error('Nessuna immagine IR completa ricevuta.');
+      await collect();
+      if(recent.length<8 || !latest || now()-latest.t>.6){
+        progress({stage:'calibrate',attempt:attempt+1,exposure,count:received,recovering:true,light:null});
+        await restart(exposure);
+        await collect(true);
+      }
+      if(!recent.length)throw Error('Flusso IR fermo a '+exposure+' µs anche dopo il riavvio del sensore. Fotogrammi precedenti: '+received+'.');
       region=chooseRegion(recent);
       if(region.length)break;
       const next=exposureOrder(recent,exposure,used)[0];
@@ -260,17 +293,18 @@ export async function capturePulse(device,signal,progress=()=>{}){
         'Sposta il dito di pochi millimetri davanti alla finestrella IR e riprova.');
     }
     // Same exposure and same spatial region for the entire recording.
-    phase='measure';recent=[];started=performance.now()/1000;
-    while(performance.now()/1000-started<26){
+    phase='measure';recent=[];started=now();
+    while(now()-started<26){
       signal.throwIfAborted();if(fault)throw fault;
-      const elapsed=performance.now()/1000-started;
+      const elapsed=now()-started;
+      if(latest && now()-latest.t>.4)void ack(last);
       if(elapsed>6 && !samples.length)throw Error('Nessuna immagine IR completa ricevuta durante la misura.');
       const s=samples.at(-1);
       progress({stage:'capture',seconds:Math.max(0,Math.ceil(26-elapsed)),count:samples.length,
         fps:samples.length/Math.max(1,elapsed-1),exposure,region:region.length,
         light:s?.value??null,dark:s?.dark??null,bright:s?.bright??null,
         clipped:s && (s.value<8 || s.value>245 || s.bright>.35 || s.dark>.65)});
-      await delay(200);
+      await sleep(200);
     }
     signal.throwIfAborted();
     return estimatePulse(samples);
@@ -279,7 +313,7 @@ export async function capturePulse(device,signal,progress=()=>{}){
     samples.length=0;recent=[];latest=null;region=[];frames.reset();
     if(opened){
       device.removeEventListener('inputreport',input);
-      for(let i=0;i<8 && writing;i++)await delay(100);
+      for(let i=0;i<8 && writing;i++)await sleep(100);
       // Always disable MCU/LEDs and restore normal input, even on cancellation.
       for(const p of [[0x22,0],[3,0x30],[0x48,0]]){try{await send(1,...p);}catch{}}
       await device.close().catch(()=>{});

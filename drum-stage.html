@@ -131,7 +131,7 @@
   <button class="close" aria-label="Chiudi">×</button>
   <h2 id="pulseTitle">Battito cardiaco</h2>
   <p>Esperimento con la fotocamera IR del Joy-Con destro. È una stima non medica, non validata. Tieni il controller fermo, posiziona il polpastrello a pochi millimetri dalla finestrella IR, senza premere né coprire completamente gli illuminatori e non puntarla verso gli occhi.</p>
-  <p>Prima calibra automaticamente la luminosità (fino a circa 20 secondi), poi misura per 26 secondi. Il Joy-Con R viene scollegato dal gioco durante il test. Le immagini e il risultato restano in memoria temporanea: non vengono inviati né salvati.</p>
+  <p>Prima calibra automaticamente la luminosità (normalmente pochi secondi, più a lungo se deve ripristinare il flusso IR), poi misura per 26 secondi. Il Joy-Con R viene scollegato dal gioco durante il test. Le immagini e il risultato restano in memoria temporanea: non vengono inviati né salvati.</p>
   <label><input type="checkbox" id="pulseConsent"> Acconsento alla rilevazione facoltativa del mio battito.</label>
   <button class="primary" id="pulseStart" disabled>Inizia misura</button>
   <button class="soft" id="pulseStop" hidden>Interrompi</button>
@@ -141,6 +141,6 @@
   <button class="soft closePanel">Chiudi</button>
 </dialog>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="drum-game.js?pulse=2"></script>
+<script type="module" src="drum-game.js?pulse=3"></script>
 </body>
 </html>
