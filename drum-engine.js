@@ -14,14 +14,40 @@ export class DrumMotion extends Motion {
   reset(){
     super.reset();
     this.templates=[];
+    this.examples=[];
     this.capture=null;
+    this.previousSet=null;
+    this.repeats=1;
+    this.rejected=0;
     this.lane=null;
     this.clearTrace();
   }
   clearTrace(){this.trace=[];this.peak=0;this.quiet=0;}
-  get trained(){return this.templates.length===3;}
-  begin(){
-    this.templates=[];
+  get trained(){return !this.capture && this.templates.length===3;}
+  get target(){return Math.floor(this.examples.length/this.repeats);}
+  cancel(){
+    if(!this.capture)return;
+    this.capture=null;
+    this.install(this.previousSet||[]);
+    this.previousSet=null;
+    this.clearTrace();
+  }
+  install(examples){
+    this.examples=examples;
+    // Learn the light end of the player's range, with a noise floor still
+    // enforced by Motion. Limit adaptation to completed profiles.
+    const vertical=examples.filter(e=>e.down>.1 && e.up>.09);
+    this.profile=examples.length===15 && vertical.length>=5 ? {
+      down:Math.min(.20,Math.max(.105,median(vertical.map(e=>e.down))*.37)),
+      up:Math.min(.22,Math.max(.095,median(vertical.map(e=>e.up))*.34))
+    }:null;
+    this.templates=[0,1,2].map(i=>examples.filter(e=>e.lane===i)).filter(group=>group.length);
+  }
+  begin(repeats=1){
+    this.cancel();
+    this.previousSet=this.examples;
+    this.repeats=repeats;
+    this.install([]);
     this.capture='still';
     this.clearTrace();
     this.clearStroke();
@@ -45,7 +71,22 @@ export class DrumMotion extends Motion {
     const dir=unit(push,Math.max(.35,count*.18));
     const axis=unit(turn,1000);
     const tilt=unit(recent.at(-1).gravity);
-    return {dir,axis,tilt,rate:peak.speed,angle:norm(turn)*.005};
+    // Align the traces at the brake. Compare 4 windows of 30 ms, scaling
+    // acceleration and rotation independently so strength can vary.
+    const bins=[];
+    for(let b=0;b<4;b++){
+      const frames=recent.slice(Math.max(0,recent.length-24+6*b),Math.max(0,recent.length-18+6*b));
+      for(const field of ['linear','w']){
+        const mean=frames.reduce((a,f)=>sum(a,f[field]),zero());
+        bins.push(...mean.map(x=>x/Math.max(1,frames.length)));
+      }
+    }
+    const scale=[.25,85];
+    bins.forEach((v,i)=>{const j=Math.floor(i/3)%2;scale[j]=Math.max(scale[j],Math.abs(v));});
+    const path=bins.map((x,i)=>x/scale[Math.floor(i/3)%2]);
+    const down=Math.max(0,...recent.map(f=>-f.v));
+    const up=Math.max(0,...recent.slice(-4).map(f=>f.v));
+    return {dir,axis,tilt,path,down,up,rate:peak.speed,angle:norm(turn)*.005};
   }
   sample(a,omega,ms,threshold){
     const wasReady=this.ready, gap=ms-this.prev>110;
@@ -58,7 +99,7 @@ export class DrumMotion extends Motion {
     const still=this.g<.13 && this.spin<38;
     this.quiet=still?this.quiet+1:0;
     if(this.capture==='still'){
-      if(this.quiet>=82 && ms-this.last>850){this.capture='go';this.promptAt=ms;this.clearTrace();this.clearStroke();}
+      if(this.quiet>=54 && ms-this.last>620){this.capture='go';this.promptAt=ms;this.clearTrace();this.clearStroke();}
       return false;
     }
     this.waitingLong=this.capture==='go' && ms-this.promptAt>4800;
@@ -79,35 +120,51 @@ export class DrumMotion extends Motion {
       if(start && start.v>.16 && dot(start.w,gesture.axis)>0)return false;
     }
     if(this.capture==='go'){
-      // During teaching the player starts at the top and holds the finish.
-      if(this.templates.some(t=>difference(gesture,t)<.075)){
-        this.hint='Troppo simile. Allarga il gesto e riprova.';
+      const lane=this.target;
+      const own=this.templates[lane]||[];
+      const others=this.templates.slice(0,lane);
+      const near=others.some(group=>scoreGroup(gesture,group).d<.075);
+      if(near || (own.length>=2 && scoreGroup(gesture,own).d>1.3)){
+        this.hint=near?'Troppo simile. Allarga il gesto.':'Gesto diverso. Ripeti il colpo.';
       }else{
-        this.templates.push(gesture);
+        this.install([...this.examples,{...gesture,lane}]);
         this.hint='';
       }
-      this.capture=this.trained?null:'still';
+      this.capture=this.examples.length===3*this.repeats?null:'still';
+      if(!this.capture){this.previousSet=null;this.rejected=0;this.onLearn?.(this.examples);}
       this.lock(ms); this.clearTrace();
       return false;
     }
     if(!this.trained)return false;
-    const matches=this.templates.map((t,lane)=>({lane,d:difference(gesture,t),t})).sort((a,b)=>a.d-b.d);
+    const matches=this.templates.map((group,lane)=>({lane,...scoreGroup(gesture,group)})).sort((a,b)=>a.d-b.d);
     const best=matches[0];
-    // Reject lift-only rotations and strokes too different from all examples.
-    if(best.d>1.15 || (!impact && (dot(gesture.axis,best.t.axis)<.48 ||
-       gesture.angle<best.t.angle*.32 || gesture.rate<best.t.rate*.32)))return false;
+    const ambiguous=best.d>.045 && matches[1].d<best.d*1.16;
+    if(ambiguous || best.d>1.15 || (!impact && (dot(gesture.axis,best.t.axis)<.48 ||
+       gesture.angle<best.t.angle*.32 || gesture.rate<best.t.rate*.32))){
+      if(impact)this.rejected++;
+      return false;
+    }
     this.lane=best.lane;
     this.lock(ms);this.clearTrace();
     return true;
   }
 }
+function scoreGroup(gesture,group){
+  const ranked=group.map(t=>({t,d:difference(gesture,t)})).sort((a,b)=>a.d-b.d);
+  // A single mislabeled hit must not win against three consistent examples.
+  const neighbors=ranked.slice(0,3);
+  return {t:ranked[0].t,d:neighbors.reduce((s,n)=>s+n.d,0)/neighbors.length};
+}
 function difference(a,b){
   const squared=(u,v)=>u.reduce((s,x,i)=>s+(x-v[i])**2,0);
-  return .90*squared(a.dir,b.dir)+.72*squared(a.axis,b.axis)+1.4*squared(a.tilt,b.tilt);
+  return .90*squared(a.dir,b.dir)+.72*squared(a.axis,b.axis)+1.4*squared(a.tilt,b.tilt)+.045*squared(a.path,b.path);
 }
 export class DrumControllers extends Controllers {
   packet(hand,packet){
-    if(!(hand.motion instanceof DrumMotion))hand.motion=new DrumMotion();
+    if(!(hand.motion instanceof DrumMotion)){
+      hand.motion=new DrumMotion();
+      this.configure?.(hand);
+    }
     super.packet(hand,packet);
   }
 }

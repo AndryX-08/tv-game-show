@@ -1,4 +1,5 @@
-import { DrumControllers, drumChart } from './drum-engine.js';
+import { DrumControllers, drumChart } from './drum-engine.js?lab=1';
+import {probe} from './drum-ir.js';
 import { Round, levels, estimateGrid } from './beat-strike/engine.js';
 import { Stage } from './drum-scene.js';
 
@@ -201,42 +202,147 @@ const controllers=new DrumControllers({
   hit:side=>{
     const hand=controllers.hands[side],lane=hand.motion.lane;
     hand.lastLane=lane;
-    if($('settings').open)drum(lane);
+    if($('settings').open){drum(lane);if(trial?.hand===hand)grade(lane);}
     else strike(lane);
   }
 });
+const key='tvgn.drum.profiles.v1';
+let profiles=[null,null],trial=null,irAbort=null;
+const results=[[],[]];
+const sideName=['Sinistro','Destro'];
+try{
+  const saved=JSON.parse(localStorage.getItem(key));
+  if(Array.isArray(saved) && saved.length===2){
+    profiles=saved.map(set=>Array.isArray(set) && set.length===15 &&
+      set.every((e,i)=>e?.lane===Math.floor(i/5) && ['axis','dir','tilt','path'].every(k=>
+        Array.isArray(e[k]) && e[k].length===(k==='path'?24:3) && e[k].every(Number.isFinite)))?set:null);
+    $('remember').checked=profiles.some(Boolean);
+  }
+}catch{}
+function persist(){
+  try{
+    if($('remember').checked)localStorage.setItem(key,JSON.stringify(profiles));
+    else localStorage.removeItem(key);
+  }catch{$('warning').textContent='Memoria del browser non disponibile. Profilo attivo in questa pagina.';}
+}
+controllers.configure=h=>{
+  if(profiles[h.side])h.motion.install(profiles[h.side]);
+  h.motion.onLearn=set=>{
+    profiles[h.side]=set;
+    results[h.side]=[];
+    persist();
+    $('warning').textContent=sideName[h.side]+' pronto. Premi Verifica per provare sei colpi nuovi.';
+    $('coach').hidden=true;
+  };
+};
+function cancelLab(){
+  for(const h of controllers.hands)if(h?.motion.capture)h.motion.cancel();
+  trial=null;
+  $('coach').hidden=true;
+}
+function grade(lane){
+  if(!trial || performance.now()<trial.after)return;
+  const {hand,order}=trial,log=results[hand.side];
+  const expected=order[log.length];
+  log.push({expected,detected:lane});
+  const correct=log.filter(e=>e.expected===e.detected).length;
+  $('feedback').textContent=(lane===expected?'Corretto':names[expected]+' → '+(names[lane]||'perso'))+' · '+correct+'/'+log.length;
+  trial.after=performance.now()+650;
+  if(log.length===order.length){
+    trial=null;$('coach').hidden=true;
+    $('warning').textContent=sideName[hand.side]+' · '+correct+'/6 corretti. '+
+      log.filter(e=>e.expected!==e.detected).map(e=>names[e.expected]+' → '+(names[e.detected]||'perso')).join(' · ');
+  }
+  updateDevices();
+}
+$('cancelTrial').onclick=()=>{cancelLab();updateDevices();};
+$('skip').onclick=()=>grade(null);
+$('remember').onchange=persist;
+$('erase').onclick=()=>{
+  cancelLab();
+  for(const h of controllers.hands)if(h)h.motion.install?.([]);
+  profiles=[null,null];results[0]=[];results[1]=[];
+  $('remember').checked=false;
+  $('warning').textContent='Profili cancellati.';
+  persist();updateDevices();
+};
+$('export').onclick=()=>{
+  const data={version:1,hands:['L','R'],lanes:names,profiles,results,sensitivity:$('sensitivity').valueAsNumber,ir:$('irResult').textContent};
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+  link.download='Drum-Stage-prove.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+};
+$('irTest').onclick=async()=>{
+  if(controllers.hands[1] || controllers.pending || irAbort)return;
+  const abort=irAbort=new AbortController();
+  const out=$('irResult');
+  updateDevices();
+  out.textContent='Seleziona il Joy-Con R…';
+  try{
+    const [device]=await navigator.hid.requestDevice({filters:[{vendorId:0x057e,productId:0x2007}]});
+    if(!device || abort.signal.aborted){out.textContent='Annullato';return;}
+    out.textContent='Verifica del canale IR…';
+    const {mode,packets,restored}=await probe(device,abort.signal);
+    out.textContent=(mode===5?'Modalità IR confermata. Immagini non verificate.':
+      'Modalità IR non confermata. Stato '+(mode??'assente')+'.')+' Pacchetti 0x31 ricevuti: '+packets+
+      (restored?'':' · Riconnetti il controller via Bluetooth.');
+  }catch{out.textContent='Test interrotto o non supportato. Se R non risponde, riconnettilo via Bluetooth.';}
+  finally{irAbort=null;updateDevices();}
+};
 const devices=[0,1].map(side=>{
   const article=document.createElement('article');
-  article.innerHTML='<div><b>Joy-Con '+(side?'destro':'sinistro')+'</b><small></small></div><button class="soft">Impara i colpi</button><button class="soft">Collega</button>';
+  article.innerHTML='<div><b>Joy-Con '+(side?'destro':'sinistro')+'</b><small></small></div><button class="soft">Impara i colpi</button><button class="soft">Verifica</button><button class="soft">Collega</button>';
   $('devices').append(article);
-  const [learn,connect]=article.querySelectorAll('button');
-  learn.onclick=()=>{
-    const hand=controllers.hands[side];
-    for(const other of controllers.hands)if(other && other!==hand)other.motion.capture=null;
-    hand.hits=0; hand.lastLane=null;
-    hand.motion.begin();updateDevices();
+  const [learn,check,connect]=article.querySelectorAll('button');
+  function prepare(){
+    void sound();cancelLab();
+    $('warning').textContent='';$('feedback').textContent='';
+    const h=controllers.hands[side];h.hits=0;h.lastLane=null;
+    return h;
+  }
+  learn.onclick=()=>{prepare().motion.begin(5);updateDevices();};
+  check.onclick=()=>{
+    const hand=prepare();
+    results[side]=[];
+    trial={hand,order:[1,0,2,0,2,1],after:performance.now()+650};
+    updateDevices();
   };
   connect.onclick=()=>{
-    $('warning').textContent='';
+    void sound();$('warning').textContent='';
     if(controllers.hands[side])void controllers.drop(side);
     else void controllers.connect(side);
   };
-  return {learn,connect,status:article.querySelector('small')};
+  return {learn,connect,check,status:article.querySelector('small')};
 });
 function updateDevices(){
-  const count=controllers.hands.filter(Boolean).length;
-  $('pairCount').textContent='Joy-Con '+count+'/2';
-  for(const [side,{learn,connect,status}] of devices.entries()){
-    const hand=controllers.hands[side],m=hand?.motion;
-    learn.hidden=!m?.ready;
-    learn.textContent=m?.trained?'Ricalibra':m?.capture?'Ricomincia':'Impara i colpi';
+  const hands=controllers.hands;
+  if(trial && !hands.includes(trial.hand))trial=null;
+  const active=trial?.hand||hands.find(h=>h?.motion.capture);
+  $('pairCount').textContent='Joy-Con '+hands.filter(Boolean).length+'/2';
+  $('export').disabled=!profiles.some(Boolean) && !$('irResult').textContent;
+  $('irTest').disabled=!controllers.hid || !!hands[1] || controllers.pending || !!irAbort || !!active;
+  $('coach').hidden=!active;
+  if(active){
+    const m=active.motion,side=active.side;
+    const n=trial?results[side].length:m.examples.length;
+    const lane=trial?trial.order[n]:m.target;
+    const go=trial?performance.now()>=trial.after:m.capture==='go';
+    $('steps').max=trial?6:15;$('steps').value=n;
+    $('cue').textContent=sideName[side]+' · '+(go?'Ora '+gestures[lane]:'Torna al centro…')+' · '+(trial?(n+1)+'/6':(n%5+1)+'/5');
+    $('skip').hidden=!trial;$('skip').disabled=!go;
+    if(!trial)$('feedback').textContent=go?(m.waitingLong?'Frena in aria o aumenta la sensibilità.':names[lane]+' · '+n+'/15 acquisiti'):(m.hint||'Fermati con il polso alzato');
+  }
+  for(const [side,{learn,connect,check,status}] of devices.entries()){
+    const hand=hands[side],m=hand?.motion;
+    learn.hidden=!m?.ready || !!active;
+    check.hidden=!m?.trained || !!active;
+    learn.textContent=m?.trained?'Ricalibra':'Impara i colpi';
     connect.textContent=hand?'Scollega':'Collega';
-    connect.disabled=!controllers.hid || controllers.pending;
-    if(!m?.ready){status.textContent=m?.status||'Non collegato';continue;}
-    const n=m.templates.length;
-    status.textContent=m.capture==='still'?(m.hint||'Torna al centro e resta fermo…'):
-      m.capture==='go'?'Ora '+(n+1)+'/3 · '+gestures[n]+(m.waitingLong?' · Frena il colpo in aria o aumenta la sensibilità.':''):
-      m.trained?'Pronto · '+hand.hits+' colpi'+(hand.lastLane!=null?' · '+names[hand.lastLane]:''):'Sensori pronti · insegna i tre gesti';
+    connect.disabled=!controllers.hid || controllers.pending || !!irAbort;
+    status.textContent=!m?.ready?(m?.status||(profiles[side]?'Profilo disponibile':'Non collegato')):
+      m.trained?'Pronto · '+hand.hits+' colpi'+(hand.lastLane!=null?' · '+names[hand.lastLane]:'')+
+      (results[side].length===6?' · '+results[side].filter(r=>r.expected===r.detected).length+'/6':''):
+      m.capture?'Apprendimento':'Sensori pronti';
   }
 }
 function settings(){
@@ -244,7 +350,7 @@ function settings(){
 }
 if(!controllers.hid)$('support').textContent='WebHID non disponibile. Per i Joy-Con usa Chrome su computer via HTTPS. Puoi suonare con F, G e J oppure toccare gli strumenti.';
 $('settings').onclose=()=>{
-  for(const hand of controllers.hands)if(hand?.motion.capture)hand.motion.capture=null;
+  cancelLab();irAbort?.abort();
   if(controllers.hands.some(h=>h && !h.motion.trained) && mode==='menu')
     toast('Prima di suonare con un Joy-Con, completa «Impara i colpi» per quella mano.');
   updateDevices();
@@ -256,7 +362,7 @@ $('sensitivity').oninput=()=>{
 $('sensitivity').oninput();
 $('offset').oninput=()=>$('offsetValue').textContent=$('offset').value+' ms';
 $('home').onclick=()=>{
-  stop();void controllers.close();
+  irAbort?.abort();stop();void controllers.close();
   if(hosted)parent.drumStageHost.close();else location.href='./';
 };
 $('connect').onclick=$('adjust').onclick=settings;
@@ -297,3 +403,5 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
 window.addEventListener('pagehide',()=>{stop();void controllers.close();void audio?.close();});
 updateDevices();
 render();
+
+if(new URLSearchParams(location.search).has('lab'))$('settings').showModal();

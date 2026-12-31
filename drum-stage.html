@@ -70,12 +70,26 @@
   <button class="close" aria-label="Chiudi">×</button>
   <h2 id="devicesTitle">Gestisci Joy-Con</h2>
   <p id="support">Abbina i Joy-Con via Bluetooth e autorizzali uno alla volta in Chrome. Indossa i laccetti e tieni le mani distanti.</p>
-  <p>Per ogni mano, premi <b>Impara i colpi</b>. Parti col polso alzato al centro. Quando leggi <b>Ora</b>, colpisci in aria nella direzione indicata, poi torna al centro e fermati.</p>
+  <p>Premi <b>Impara i colpi</b>. Parti al centro col polso alzato. A ogni <b>Ora</b> fai un colpo in aria e torna al centro. Ripeti 5 volte per zona, una mano alla volta.</p>
   <div id="devices"></div>
+  <section id="coach" hidden style="background:#08081a;border-radius:14px;padding:14px;text-align:center">
+    <strong id="cue" role="status" style="font-size:21px;color:#f5c518"></strong>
+    <progress id="steps" style="display:block;width:100%;margin:12px auto"></progress>
+    <span id="feedback"></span>
+    <button class="soft" id="skip" hidden>Colpo perso</button>
+    <button class="soft" id="cancelTrial">Annulla</button>
+  </section>
   <p id="warning" role="status"></p>
+  <label style="justify-content:start"><input type="checkbox" id="remember" style="flex:none">Ricorda i profili L e R su questo browser</label>
+  <button class="soft" id="erase">Cancella profili</button>
+  <button class="soft" id="export">Esporta prove JSON</button>
   <label>Sensibilità <input type="range" min="0" max="90" value="60" id="sensitivity"><output id="sensValue">60%</output></label>
   <label>Ritardo <input type="range" min="-150" max="350" step="5" value="0" id="offset"><output id="offsetValue">0 ms</output></label>
-  <p>Se colpisci a tempo ma risulti in ritardo, aumenta i millisecondi. Le calibrazioni restano solo fino alla disconnessione.</p>
+  <p>Se colpisci a tempo ma risulti in ritardo, aumenta i millisecondi. Le prove restano sul dispositivo. Il file esportato contiene dati dei movimenti, senza audio o immagini.</p>
+  <details><summary style="cursor:pointer">Diagnostica IR · solo Joy-Con R</summary>
+    <p>Prima di collegare R per giocare, verifica se il controller risponde in modalità IR. Il test non acquisisce immagini. Al termine ricollega R per suonare.</p>
+    <button class="soft" id="irTest">Verifica IR</button><p role="status" id="irResult"></p>
+  </details>
   <button class="primary closePanel">Fatto</button>
 </dialog>
 <dialog id="instructions" aria-labelledby="howTitle">
@@ -97,6 +111,6 @@
   <button class="soft" id="retry" hidden>Riprova il salvataggio</button><button class="primary" id="again">Rigioca</button><button class="soft menu">Torna al menu</button>
 </dialog>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="drum-game.js"></script>
+<script type="module" src="drum-game.js?lab=1"></script>
 </body>
 </html>

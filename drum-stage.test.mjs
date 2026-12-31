@@ -143,3 +143,42 @@ test('WebHID raw 0x30 reports: learn three gestures, hit each zone and disconnec
   }finally{await ctl.close();globalThis.document=old;}
   assert.equal(device.opened,false);
 });
+import {probe} from './drum-ir.js';
+test('five examples per lane, independent new samples, persistence and cancellation',()=>{
+  for(const sign of [-1,1]){
+    const {m,step,strike,hits}=setup();
+    m.begin(5);
+    for(const lane of [-1,0,1])for(const amount of [.49,.52,.62,.56,.47]){
+      step(155);strike(sign*amount*lane);
+    }
+    assert.equal(m.examples.length,15);
+    assert.ok(m.trained);
+    assert.equal(hits.length,0);
+    const copy=setup();
+    copy.m.install(JSON.parse(JSON.stringify(m.examples)));
+    copy.m.begin(5);copy.m.cancel();
+    for(const lane of [0,-1,1,-1,1,0]){
+      copy.step(60);copy.step(6,0,1.3);copy.strike(lane*.43*sign);
+    }
+    assert.deepEqual(copy.hits,[1,0,2,0,2,1]);
+  }
+});
+test('IR probe only accepts R, checks actual state and restores standard mode',async()=>{
+  const calls=[];
+  const device=Object.assign(new EventTarget(),{vendorId:0x057e,productId:0x2006,
+    async open(){this.opened=true;},async close(){this.opened=false;},
+    async sendReport(id,buf){
+      calls.push([id,...buf.slice(9)]);
+      if(id===17){
+        const data=new DataView(new ArrayBuffer(56));data.setUint8(48,1);
+        data.setUint8(55,calls.some(x=>x[1]===33)?5:1);
+        this.dispatchEvent(Object.assign(new Event('inputreport'),{data,reportId:49}));
+      }
+    }});
+  const signal=new AbortController().signal;
+  await assert.rejects(probe(device,signal));assert.equal(calls.length,0);
+  device.productId=0x2007;
+  assert.deepEqual(await probe(device,signal),{mode:5,packets:3,restored:true});
+  assert.deepEqual(calls.slice(-2),[[1,34,0],[1,3,48]]);
+  assert.equal(device.opened,false);
+});
