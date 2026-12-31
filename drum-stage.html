@@ -70,12 +70,12 @@
   <button class="close" aria-label="Chiudi">×</button>
   <h2 id="devicesTitle">Gestisci Joy-Con</h2>
   <p id="support">Abbina i Joy-Con via Bluetooth e autorizzali uno alla volta in Chrome. Indossa i laccetti e tieni le mani distanti.</p>
-  <p>Premi <b>Impara i colpi</b>. Parti al centro col polso alzato. A ogni <b>Ora</b> fai un colpo in aria e torna al centro. Ripeti 5 volte per zona, una mano alla volta.</p>
+  <p>Premi <b>Impara i colpi</b>. Parti al centro col polso alzato. A ogni <b>Ora</b> fai un colpo in aria e torna al centro. Fai 5 colpi per zona con la stessa mano. Alla fine puoi rifare anche una sola zona.</p>
   <div id="devices"></div>
   <section id="coach" hidden style="background:#08081a;border-radius:14px;padding:14px;text-align:center">
     <strong id="cue" role="status" style="font-size:21px;color:#f5c518"></strong>
     <progress id="steps" style="display:block;width:100%;margin:12px auto"></progress>
-    <span id="feedback"></span>
+    <span id="feedback" style="display:block;margin-bottom:10px"></span>
     <button class="soft" id="skip" hidden>Colpo perso</button>
     <button class="soft" id="cancelTrial">Annulla</button>
   </section>
@@ -111,6 +111,6 @@
   <button class="soft" id="retry" hidden>Riprova il salvataggio</button><button class="primary" id="again">Rigioca</button><button class="soft menu">Torna al menu</button>
 </dialog>
 <div id="toast" role="status" hidden></div>
-<script type="module" src="drum-game.js?lab=1"></script>
+<script type="module" src="drum-game.js?lab=2"></script>
 </body>
 </html>

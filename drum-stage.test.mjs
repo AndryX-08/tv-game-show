@@ -182,3 +182,83 @@ test('IR probe only accepts R, checks actual state and restores standard mode',a
   assert.deepEqual(calls.slice(-2),[[1,34,0],[1,3,48]]);
   assert.equal(device.opened,false);
 });
+
+test('two atypical first strikes cannot veto the next three, even at two strikes per second',()=>{
+  for(const sign of [-1,1]){
+    const {m,step,strike,hits}=setup();
+    m.begin(5);
+    step(85);
+    for(const [index,x] of [.55,.55,-.55,-.55,-.55,0,0,0,0,0,.55,.55,.55,.55,.55].entries()){
+      assert.equal(m.capture,'go');
+      strike(sign*x);
+      assert.equal(m.examples.length,index+1);
+      step(82);
+    }
+    assert.ok(m.trained);
+    assert.deepEqual(hits,[]);
+    for(const x of [-.55,0,.55]){strike(sign*x);step(65);}
+    assert.deepEqual(hits,[0,1,2]);
+  }
+});
+
+test('overlapping zones finish, report ambiguity, and allow targeted repair or cancellation',()=>{
+  const {m,step,strike,hits}=setup();
+  let saves=0;
+  m.onLearn=()=>saves++;
+  m.begin(5);
+  for(const x of [-.55,-.55,.55])for(let n=0;n<5;n++){step(160);strike(x);}
+  assert.deepEqual(m.conflicts,[0,1]);
+  assert.equal(saves,1);
+  step(75);strike(-.55);
+  assert.deepEqual(hits,[],'indistinguishable zones must not default to snare');
+  const original=m.examples;
+  m.begin(5,1);
+  assert.equal(m.target,1);assert.equal(m.total,5);
+  step(130);strike(0);
+  m.cancel();
+  assert.equal(m.examples,original);
+  assert.equal(saves,1);
+  m.begin(5,1);
+  for(let n=0;n<5;n++){step(110);strike(0);}
+  assert.equal(saves,2);
+  assert.deepEqual(m.conflicts,[]);
+  assert.deepEqual(m.examples.slice(0,5),original.slice(0,5));
+  assert.deepEqual(m.examples.slice(10),original.slice(10));
+  assert.equal(m.examples.length,15);
+  for(const x of [-.55,0,.55]){step(60);strike(x);}
+  assert.deepEqual(hits,[0,1,2]);
+});
+
+test('light gestures progress, rest and immediate recoil do not count as examples',()=>{
+  const {m,step,hits}=setup();
+  m.begin(5);
+  step(560);
+  assert.equal(m.examples.length,0);
+  for(const x of [-.2,0,.2])for(let n=0;n<5;n++){
+    step(12,x,.845);step(6,-x,1.155);
+    const recorded=m.examples.length;
+    step(8,0,.5);step(5,0,1.5);
+    assert.equal(m.examples.length,recorded);
+    step(105);
+  }
+  assert.ok(m.trained);
+  assert.deepEqual(hits,[]);
+  for(const x of [-.2,0,.2]){
+    step(12,x,.845);step(6,-x,1.155);step(70);
+  }
+  assert.deepEqual(hits,[0,1,2]);
+});
+
+test('a slower wrist-only stroke accepted during teaching still works in play',()=>{
+  const {m,step,strike,hits}=setup();
+  m.begin(5);
+  for(const x of [-.5,0,.5])for(let n=0;n<5;n++){
+    step(155);
+    if(x===0){step(21,0,1,87);step(4);}else strike(x);
+  }
+  assert.ok(m.trained);
+  step(85);step(21,0,1,-87);step(55);
+  assert.deepEqual(hits,[]);
+  step(21,0,1,86);step(60);
+  assert.deepEqual(hits,[1]);
+});

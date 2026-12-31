@@ -1,4 +1,4 @@
-import { DrumControllers, drumChart } from './drum-engine.js?lab=1';
+import { DrumControllers, drumChart } from './drum-engine.js?lab=2';
 import {probe} from './drum-ir.js';
 import { Round, levels, estimateGrid } from './beat-strike/engine.js';
 import { Stage } from './drum-scene.js';
@@ -225,13 +225,22 @@ function persist(){
     else localStorage.removeItem(key);
   }catch{$('warning').textContent='Memoria del browser non disponibile. Profilo attivo in questa pagina.';}
 }
+function displayQuality(hand){
+  const zones=hand.motion.conflicts;
+  const label=sideName[hand.side];
+  if(zones.length){
+    $('warning').textContent=label+' · Profili simili per '+zones.map(i=>names[i]).join(' e ')+'. Prova Verifica oppure scegli una zona da rifare con una diagonale più netta.';
+  }else{
+    $('warning').textContent=label+' · 15 colpi acquisiti. Premi Verifica per provare sei colpi nuovi.';
+  }
+}
 controllers.configure=h=>{
   if(profiles[h.side])h.motion.install(profiles[h.side]);
   h.motion.onLearn=set=>{
     profiles[h.side]=set;
     results[h.side]=[];
+    displayQuality(h);
     persist();
-    $('warning').textContent=sideName[h.side]+' pronto. Premi Verifica per provare sei colpi nuovi.';
     $('coach').hidden=true;
   };
 };
@@ -294,6 +303,23 @@ const devices=[0,1].map(side=>{
   article.innerHTML='<div><b>Joy-Con '+(side?'destro':'sinistro')+'</b><small></small></div><button class="soft">Impara i colpi</button><button class="soft">Verifica</button><button class="soft">Collega</button>';
   $('devices').append(article);
   const [learn,check,connect]=article.querySelectorAll('button');
+  const repeat=document.createElement('details');
+  const summary=document.createElement('summary');
+  summary.textContent='Rifai una zona';
+  summary.style.cursor='pointer';
+  repeat.append(summary);
+  for(const [lane,name] of names.entries()){
+    const b=document.createElement('button');
+    b.className='soft';
+    b.textContent=name;
+    b.onclick=()=>{
+      repeat.open=false;
+      prepare().motion.begin(5,lane);
+      updateDevices();
+    };
+    repeat.append(b);
+  }
+  article.append(repeat);
   function prepare(){
     void sound();cancelLab();
     $('warning').textContent='';$('feedback').textContent='';
@@ -312,12 +338,14 @@ const devices=[0,1].map(side=>{
     if(controllers.hands[side])void controllers.drop(side);
     else void controllers.connect(side);
   };
-  return {learn,connect,check,status:article.querySelector('small')};
+  return {learn,connect,check,repeat,status:article.querySelector('small')};
 });
 function updateDevices(){
   const hands=controllers.hands;
   if(trial && !hands.includes(trial.hand))trial=null;
   const active=trial?.hand||hands.find(h=>h?.motion.capture);
+  $('erase').disabled=!!active;
+  $('settings').querySelector('.closePanel').disabled=!!active;
   $('pairCount').textContent='Joy-Con '+hands.filter(Boolean).length+'/2';
   $('export').disabled=!profiles.some(Boolean) && !$('irResult').textContent;
   $('irTest').disabled=!controllers.hid || !!hands[1] || controllers.pending || !!irAbort || !!active;
@@ -327,16 +355,23 @@ function updateDevices(){
     const n=trial?results[side].length:m.examples.length;
     const lane=trial?trial.order[n]:m.target;
     const go=trial?performance.now()>=trial.after:m.capture==='go';
-    $('steps').max=trial?6:15;$('steps').value=n;
-    $('cue').textContent=sideName[side]+' · '+(go?'Ora '+gestures[lane]:'Torna al centro…')+' · '+(trial?(n+1)+'/6':(n%5+1)+'/5');
+    $('steps').max=trial?6:m.total;$('steps').value=n;
+    const cue=sideName[side]+' · '+(go?'Ora '+gestures[lane]:'Torna al centro…')+' · '+(trial?(n+1)+'/6':(n%5+1)+'/5');
+    if($('cue').textContent!==cue)$('cue').textContent=cue;
     $('skip').hidden=!trial;$('skip').disabled=!go;
-    if(!trial)$('feedback').textContent=go?(m.waitingLong?'Frena in aria o aumenta la sensibilità.':names[lane]+' · '+n+'/15 acquisiti'):(m.hint||'Fermati con il polso alzato');
+    if(!trial){
+      const progress=n+'/'+m.total+' acquisiti';
+      const instruction=go?(m.waitingLong?'Scendi e frena in aria con il Joy-Con indicato.':names[lane]):
+        (n?'Colpo preso. Torna al centro.':'Fermati con il polso alzato.');
+      const text=progress+' · '+instruction;
+      if($('feedback').textContent!==text)$('feedback').textContent=text;
+    }
   }
-  for(const [side,{learn,connect,check,status}] of devices.entries()){
+  for(const [side,{learn,connect,check,repeat,status}] of devices.entries()){
     const hand=hands[side],m=hand?.motion;
     learn.hidden=!m?.ready || !!active;
-    check.hidden=!m?.trained || !!active;
-    learn.textContent=m?.trained?'Ricalibra':'Impara i colpi';
+    check.hidden=repeat.hidden=!m?.trained || !!active;
+    learn.textContent=m?.trained?'Ricalibra tutto':'Impara i colpi';
     connect.textContent=hand?'Scollega':'Collega';
     connect.disabled=!controllers.hid || controllers.pending || !!irAbort;
     status.textContent=!m?.ready?(m?.status||(profiles[side]?'Profilo disponibile':'Non collegato')):

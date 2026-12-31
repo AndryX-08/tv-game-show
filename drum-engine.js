@@ -18,17 +18,40 @@ export class DrumMotion extends Motion {
     this.capture=null;
     this.previousSet=null;
     this.repeats=1;
+    this.singleZone=null;
+    this.lastCapture=-Infinity;
+    this.waitingLong=false;
     this.rejected=0;
     this.lane=null;
     this.clearTrace();
   }
   clearTrace(){this.trace=[];this.peak=0;this.quiet=0;}
   get trained(){return !this.capture && this.templates.length===3;}
-  get target(){return Math.floor(this.examples.length/this.repeats);}
+  get target(){return this.singleZone ?? Math.floor(this.examples.length/this.repeats);}
+  get total(){return this.repeats*(this.singleZone===null?3:1);}
+  get conflicts(){
+    if(!this.trained || this.examples.length!==15)return [];
+    // Test each stroke against the other examples, excluding the stroke
+    // itself. Warn about overlapping zones without trapping the user.
+    const conflicts=new Set();
+    for(const [lane,group] of this.templates.entries()){
+      for(const [other,alt] of this.templates.entries()){
+        if(lane===other)continue;
+        const overlaps=group.filter(e=>{
+          const own=scoreGroup(e,group.filter(x=>x!==e)).d;
+          return scoreGroup(e,alt).d<=own*1.12+.004;
+        });
+        if(overlaps.length>=3){conflicts.add(lane);conflicts.add(other);}
+      }
+    }
+    return [...conflicts];
+  }
   cancel(){
     if(!this.capture)return;
     this.capture=null;
+    this.singleZone=null;
     this.install(this.previousSet||[]);
+    this.clearStroke();
     this.previousSet=null;
     this.clearTrace();
   }
@@ -41,10 +64,17 @@ export class DrumMotion extends Motion {
       down:Math.min(.20,Math.max(.105,median(vertical.map(e=>e.down))*.37)),
       up:Math.min(.22,Math.max(.095,median(vertical.map(e=>e.up))*.34))
     }:null;
+    const flicks=examples.filter(e=>e.angle>=7 && e.rate>=76);
+    this.wristFloor=examples.length===15 && flicks.length>=3
+      ? Math.max(76,median(flicks.map(e=>e.rate))*.7) : Infinity;
     this.templates=[0,1,2].map(i=>examples.filter(e=>e.lane===i)).filter(group=>group.length);
   }
-  begin(repeats=1){
+  begin(repeats=1,zone=null){
     this.cancel();
+    if(zone!==null && (this.examples.length!==15 || repeats!==5 || ![0,1,2].includes(zone)))return;
+    this.singleZone=zone;
+    this.lastCapture=-Infinity;
+    this.waitingLong=false;
     this.previousSet=this.examples;
     this.repeats=repeats;
     this.install([]);
@@ -52,6 +82,35 @@ export class DrumMotion extends Motion {
     this.clearTrace();
     this.clearStroke();
     this.hint='';
+  }
+  collect(gesture,ms){
+    const lane=this.target;
+    // In a guided set, labels come from the prompt. Never let the first
+    // two samples veto every subsequent stroke. Compare groups only after
+    // collecting all five. A one-shot profile has no group for voting.
+    if(this.repeats===1 && this.templates.some(group=>scoreGroup(gesture,group).d<.075)){
+      this.hint='Troppo simile. Allarga il gesto.';
+    }else{
+      this.install([...this.examples,{...gesture,lane}]);
+      this.hint='Acquisito · '+(1+(this.examples.length-1)%this.repeats)+'/'+this.repeats;
+    }
+    this.lastCapture=ms;
+    this.lock(ms);
+    this.clearTrace();
+    this.waitingLong=false;
+    if(this.examples.length<this.total){
+      this.capture='still';
+      return;
+    }
+    const next=this.singleZone===null?this.examples:[
+      ...this.previousSet.filter(e=>e.lane!==lane),...this.examples
+    ].sort((a,b)=>a.lane-b.lane);
+    this.capture=null;
+    this.singleZone=null;
+    this.previousSet=null;
+    this.rejected=0;
+    this.install(next);
+    this.onLearn?.(next);
   }
   describe(){
     const recent=this.trace.slice(-28);
@@ -90,24 +149,39 @@ export class DrumMotion extends Motion {
   }
   sample(a,omega,ms,threshold){
     const wasReady=this.ready, gap=ms-this.prev>110;
-    const impact=super.sample(a,omega,ms,threshold);
+    // During teaching a light downstroke still needs real braking.
+    // Motion retains its noise floor, direction test and rebound guard.
+    const gain=this.capture ? Math.min(threshold??1.05,.60) : threshold??1.05;
+    const impact=super.sample(a,omega,ms,gain);
     if(!wasReady || !this.ready)return false;
     if(gap)this.clearTrace();
     const w=omega.map((v,i)=>v-this.bias[i]);
     const linear=a.map((v,i)=>v-this.base[i]);
     const v=dot(linear,this.base)/this.gravity;
-    const still=this.g<.13 && this.spin<38;
+    const still=this.g<.16 && this.spin<50;
     this.quiet=still?this.quiet+1:0;
     if(this.capture==='still'){
-      if(this.quiet>=54 && ms-this.last>620){this.capture='go';this.promptAt=ms;this.clearTrace();this.clearStroke();}
+      // Only a recorded example starts the inter-stroke timer. A motion
+      // during recovery must not restart it indefinitely. Require a longer
+      // rest for the first stroke and at a change of instrument.
+      const change=this.examples.length%this.repeats===0;
+      const elapsed=ms-this.lastCapture;
+      const settled=this.quiet>=(change?38:16) || (this.examples.length>0 && elapsed>900 && this.quiet>=10);
+      if(settled && elapsed>=(change?420:305)){
+        this.capture='go';
+        this.promptAt=ms;
+        this.last=this.lastCapture;
+        this.clearTrace();
+        this.clearStroke();
+      }
       return false;
     }
-    this.waitingLong=this.capture==='go' && ms-this.promptAt>4800;
+    this.waitingLong=this.capture==='go' && ms-this.promptAt>2500;
     if(!impact && ms-this.last<165){this.clearTrace();return false;}
     this.trace.push({linear,w,v,speed:this.spin,gravity:this.base});
     if(this.trace.length>32)this.trace.shift();
     this.peak=Math.max(this.peak,this.spin);
-    const minimumRate=Math.min(170,Math.max(76,110*threshold));
+    const minimumRate=this.capture ? 76 : Math.min(this.wristFloor,170,Math.max(76,110*gain));
     const slow=this.peak>minimumRate && this.spin<this.peak*.50;
     if(!impact && !slow)return false;
     const gesture=this.describe();
@@ -120,25 +194,13 @@ export class DrumMotion extends Motion {
       if(start && start.v>.16 && dot(start.w,gesture.axis)>0)return false;
     }
     if(this.capture==='go'){
-      const lane=this.target;
-      const own=this.templates[lane]||[];
-      const others=this.templates.slice(0,lane);
-      const near=others.some(group=>scoreGroup(gesture,group).d<.075);
-      if(near || (own.length>=2 && scoreGroup(gesture,own).d>1.3)){
-        this.hint=near?'Troppo simile. Allarga il gesto.':'Gesto diverso. Ripeti il colpo.';
-      }else{
-        this.install([...this.examples,{...gesture,lane}]);
-        this.hint='';
-      }
-      this.capture=this.examples.length===3*this.repeats?null:'still';
-      if(!this.capture){this.previousSet=null;this.rejected=0;this.onLearn?.(this.examples);}
-      this.lock(ms); this.clearTrace();
+      this.collect(gesture,ms);
       return false;
     }
     if(!this.trained)return false;
     const matches=this.templates.map((group,lane)=>({lane,...scoreGroup(gesture,group)})).sort((a,b)=>a.d-b.d);
     const best=matches[0];
-    const ambiguous=best.d>.045 && matches[1].d<best.d*1.16;
+    const ambiguous=matches[1].d<=best.d*1.12+.002;
     if(ambiguous || best.d>1.15 || (!impact && (dot(gesture.axis,best.t.axis)<.48 ||
        gesture.angle<best.t.angle*.32 || gesture.rate<best.t.rate*.32))){
       if(impact)this.rejected++;
@@ -153,7 +215,8 @@ function scoreGroup(gesture,group){
   const ranked=group.map(t=>({t,d:difference(gesture,t)})).sort((a,b)=>a.d-b.d);
   // A single mislabeled hit must not win against three consistent examples.
   const neighbors=ranked.slice(0,3);
-  return {t:ranked[0].t,d:neighbors.reduce((s,n)=>s+n.d,0)/neighbors.length};
+  const mean=neighbors.reduce((s,n)=>s+n.d,0)/neighbors.length;
+  return {t:ranked[0].t,d:mean};
 }
 function difference(a,b){
   const squared=(u,v)=>u.reduce((s,x,i)=>s+(x-v[i])**2,0);
